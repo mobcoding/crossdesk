@@ -1,3 +1,5 @@
+#include "platform/desktop_product.h"
+
 #include "features/devices/screen_sharing_power.h"
 
 #include "rd_log.h"
@@ -23,7 +25,7 @@ namespace crossdesk {
 #if defined(__linux__) && !defined(__OHOS__)
 namespace {
 
-constexpr const char* kApplication = "CrossDesk";
+constexpr const char* kApplication = DESKTOP_PRODUCT_NAME;
 constexpr const char* kReason = "Sharing the desktop with a remote controller";
 constexpr int kDbusTimeoutMs = 1000;
 

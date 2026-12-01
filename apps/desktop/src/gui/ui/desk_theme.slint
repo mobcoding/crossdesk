@@ -1,0 +1,14 @@
+import { Palette } from "std-widgets.slint";
+export global DeskTheme {
+    in-out property <int> mode: 0;
+    in-out property <bool> enabled: false;
+    out property <bool> dark: enabled && (mode == 2 || (mode == 0 && Palette.color-scheme == ColorScheme.dark));
+    out property <color> canvas: dark ? #181c24 : #fcfdfe;
+    out property <color> side: dark ? #202630 : #f1f4f8;
+    out property <color> text: dark ? #f0f4fb : #182738;
+    out property <color> muted: dark ? #a3afc1 : #596b80;
+    out property <color> line: dark ? #363e4b : #dae1ea;
+    out property <color> selected: dark ? #243c59 : #deeafe;
+    out property <color> blue: dark ? #88bbff : #175bb4;
+    out property <color> green: dark ? #69dbac : #087456;
+}

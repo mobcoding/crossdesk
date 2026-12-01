@@ -7,6 +7,8 @@
 #ifndef _SINGLE_INSTANCE_H_
 #define _SINGLE_INSTANCE_H_
 
+#include "platform/desktop_product.h"
+
 #include <cstdint>
 #include <string>
 
@@ -19,7 +21,7 @@ enum class InstanceResult { kAcquired, kAlreadyRunning, kError };
 // releases ownership on process exit, including crashes; no PID files to age out.
 class SingleInstanceGuard {
  public:
-  explicit SingleInstanceGuard(std::string application = "CrossDesk");
+  explicit SingleInstanceGuard(std::string application = DESKTOP_PRODUCT_NAME);
   ~SingleInstanceGuard();
   SingleInstanceGuard(const SingleInstanceGuard&) = delete;
   SingleInstanceGuard& operator=(const SingleInstanceGuard&) = delete;

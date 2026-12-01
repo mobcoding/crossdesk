@@ -1,3 +1,4 @@
+import { DeskTheme } from "desk_theme.slint";
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 
@@ -56,15 +57,15 @@ export global FloatingBarStyle {
 
 // Fields and selection controls share a muted fill.
 export global ControlStyle {
-    out property <color> surface: #dce6f3;
-    out property <color> hover: #cedef1;
+    out property <color> surface: DeskTheme.dark ? DeskTheme.side : #dce6f3;
+    out property <color> hover: DeskTheme.dark ? DeskTheme.selected : #cedef1;
     out property <color> pressed: #bfd2ec;
     out property <color> selected: #bcd4f7;
     out property <color> selected-hover: #adcaf1;
     out property <color> selected-pressed: #99bce8;
     out property <color> selected-text: #1d4e9e;
     out property <color> disabled: #f0f2f5;
-    out property <color> icon: #52657f;
+    out property <color> icon: DeskTheme.dark ? DeskTheme.muted : #52657f;
     out property <color> input-surface: #dee7f2;
     out property <color> input-focused: #e5ecf5;
     out property <color> input-placeholder: #566a84;
@@ -75,9 +76,9 @@ export global ControlStyle {
 
 // Action buttons use a light surface and a crisp edge, distinct from fields.
 export global ButtonStyle {
-    out property <color> surface: #ffffff;
-    out property <color> hover: #f0f5ff;
-    out property <color> pressed: #dfe9fa;
+    out property <color> surface: DeskTheme.dark ? DeskTheme.side : #ffffff;
+    out property <color> hover: DeskTheme.dark ? DeskTheme.selected : #f0f5ff;
+    out property <color> pressed: DeskTheme.dark ? DeskTheme.selected : #dfe9fa;
     out property <color> border: #b8c7db;
     out property <color> hover-border: #7e9fd1;
     out property <color> pressed-border: #6488bf;
@@ -303,7 +304,7 @@ export component CompactComboBox inherits FlatSurface {
         width: parent.width - self.x - (root.show-arrow ? 28px : self.x);
         height: parent.height;
         text: root.model[root.current-index];
-        color: root.enabled ? #202124 : #8b8f95;
+        color: root.enabled ? DeskTheme.text : #8b8f95;
         font-size: root.subtle ? 12px : ImGuiFontStyle.body;
         overflow: elide;
         vertical-alignment: center;
@@ -360,7 +361,7 @@ export component CompactComboBox inherits FlatSurface {
             width: parent.width;
             height: parent.height * root.popup-progress;
             opacity: root.popup-progress;
-            background: white;
+            background: DeskTheme.dark ? DeskTheme.side : white;
             outline-color: root.normal-outline-color;
             border-radius: UiRadius.menu;
             clip: true;
@@ -377,10 +378,10 @@ export component CompactComboBox inherits FlatSurface {
                     border-radius: UiRadius.control;
                     background: index == root.current-index
                         ? (option-touch.pressed ? ButtonStyle.pressed : ButtonStyle.hover)
-                        : option-touch.pressed ? ButtonStyle.pressed : option-touch.has-hover ? ButtonStyle.hover : white;
+                        : option-touch.pressed ? ButtonStyle.pressed : option-touch.has-hover ? ButtonStyle.hover : ButtonStyle.surface;
                     Text {
                         x: 6px; width: parent.width - 28px; height: parent.height; text: choice;
-                        color: index == root.current-index ? ControlStyle.selected-text : #202124;
+                        color: index == root.current-index ? (DeskTheme.dark ? DeskTheme.blue : ControlStyle.selected-text) : DeskTheme.text;
                         font-weight: index == root.current-index ? 600 : 400;
                         font-size: root.subtle ? 12px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
                     }
@@ -462,7 +463,7 @@ export component MiniToggleSwitch inherits Rectangle {
         width: 12px;
         height: 12px;
         border-radius: 6px;
-        background: white;
+        background: DeskTheme.dark ? DeskTheme.side : white;
     }
     TouchArea {
         enabled: root.enabled;
@@ -584,7 +585,7 @@ export component ToggleSwitch inherits Rectangle {
         width: 14px;
         height: 14px;
         border-radius: 7px;
-        background: white;
+        background: DeskTheme.dark ? DeskTheme.side : white;
         animate x { duration: 100ms; easing: ease-in-out; }
     }
 
@@ -608,7 +609,7 @@ export component SectionTitle inherits Text {
 }
 
 export component DialogSurface inherits FlatSurface {
-    background: white;
+    background: DeskTheme.dark ? DeskTheme.side : white;
     outline-color: UiSurface.edge;
     border-radius: UiRadius.surface;
 }

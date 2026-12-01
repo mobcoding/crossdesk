@@ -36,6 +36,12 @@
 
 namespace crossdesk::lan {
 namespace {
+#ifdef _WIN32
+constexpr unsigned kDefaultListenPort = 52889;  // Reserve 52888 for CrossDesk.
+#else
+constexpr unsigned kDefaultListenPort = 52888;
+#endif
+
 void Require(bool ok, const char* error) {
   if (!ok) throw std::runtime_error(error);
 }
@@ -500,7 +506,7 @@ void Identity::Load() {
     if (!address.empty())
       settings["ports"][address] = settings.contains("port")
                                        ? settings["port"]
-                                       : nlohmann::json(52888u);
+                                       : nlohmann::json(kDefaultListenPort);
   }
   Require(settings["ports"].is_object(), "Invalid LAN port settings");
   // Preserve the shared port when upgrading the IPv4 wildcard to dual stack.
@@ -634,7 +640,7 @@ void Identity::SaveSettings(const std::string& address, unsigned port) {
   state_ = std::move(next);
 }
 unsigned Identity::PortFor(const std::string& address) const {
-  return state_.at("settings").at("ports").value(address, 52888u);
+  return state_.at("settings").at("ports").value(address, kDefaultListenPort);
 }
 bool Identity::HasPortFor(const std::string& address) const {
   return state_.at("settings").at("ports").contains(address);

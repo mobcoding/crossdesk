@@ -1,3 +1,5 @@
+#include "platform/desktop_product.h"
+
 #include "application/gui_application.h"
 #include "application/login_launch_policy.h"
 
@@ -1271,7 +1273,7 @@ int GuiApplication::Run(bool login_launch) {
   std::string activation_error;
   activation_receiver->Start(activation_error);
 #endif
-  path_manager_ = std::make_unique<PathManager>("CrossDesk");
+  path_manager_ = std::make_unique<PathManager>(DESKTOP_PRODUCT_NAME);
   if (!path_manager_) {
     return -1;
   }
@@ -1568,6 +1570,16 @@ void GuiApplication::InitializeUi() {
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
 #endif
+#ifdef _WIN32
+  DWORD appearance = 0, size = sizeof(appearance);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\DeskX", L"Appearance", RRF_RT_REG_DWORD,
+                   nullptr, &appearance, &size) != ERROR_SUCCESS || appearance > 2) appearance = 0;
+  for (const auto& window : {ui_->main, ui_->wall}) {
+    window->set_deskx(true);
+    window->set_theme_mode(static_cast<int>(appearance));
+  }
+  ui_->main->set_custom_titlebar(true);
+#endif
   ui_->main->set_release_note_blocks(ui_->release_note_blocks_model);
   RegisterFontAwesome(ui_->main->window());
   ui_->main->set_recent_connections(ui_->recent_model);
@@ -1728,19 +1740,19 @@ void GuiApplication::InitializeSystemTray() {
   ui_->tray = std::make_unique<WinTray>(
       std::move(show_window), std::move(hide_window),
       std::move(open_settings), std::move(exit_app), LoadSlintTrayIcon(),
-      L"CrossDesk", localization_language_index_);
+      L"DeskX", localization_language_index_);
 #elif defined(__APPLE__)
   ui_->tray = std::make_unique<MacTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), "CrossDesk", localization_language_index_);
+      std::move(exit_app), DESKTOP_PRODUCT_NAME, localization_language_index_);
 #elif defined(__OHOS__)
   ui_->tray = std::make_unique<HarmonyTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), "CrossDesk", localization_language_index_);
+      std::move(exit_app), DESKTOP_PRODUCT_NAME, localization_language_index_);
 #elif (defined(__linux__) && !defined(__OHOS__))
   ui_->tray = std::make_unique<LinuxTray>(
       std::move(show_window), std::move(hide_window),
-      std::move(open_settings), std::move(exit_app), "CrossDesk",
+      std::move(open_settings), std::move(exit_app), DESKTOP_PRODUCT_NAME,
       localization_language_index_);
 #endif
 #endif
@@ -1991,6 +2003,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
                  main->get_gallery_mode() ? ui_->gallery_drag : ui_->main_drag);
     }
   });
+  main->on_maximize_main([main] { main->window().set_maximized(!main->window().is_maximized()); });
   main->on_minimize_main_window([this, main] {
     if (ui_) {
       main->window().set_minimized(true);
@@ -2254,7 +2267,19 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   BindTrustedDeviceCallbacks(gallery_window);
   main->on_save_settings([this, main] {
-    return SaveSettingsFromUi(main->get_gallery_mode());
+    if (!SaveSettingsFromUi(main->get_gallery_mode())) return false;
+#ifdef _WIN32
+    const DWORD mode = static_cast<DWORD>(main->get_theme_draft());
+    if (mode != static_cast<DWORD>(main->get_theme_mode())) {
+      if (RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\DeskX", L"Appearance", REG_DWORD,
+                          &mode, sizeof(mode)) != ERROR_SUCCESS) {
+        main->set_settings_save_error("Could not save DeskX appearance");
+        return false;
+      }
+      for (const auto& window : {ui_->main, ui_->wall}) window->set_theme_mode(mode);
+    }
+#endif
+    return true;
   });
   main->on_cancel_settings([this, main] {
     ResetSettingsUi(main->get_gallery_mode());
@@ -2283,7 +2308,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_open_manual_download([this] {
     const auto& latest = update_checker_->latest();
     OpenUrl(latest && !latest->download_url.empty() ? latest->download_url
-                                                   : "https://crossdesk.cn");
+                                                   : DESKTOP_RELEASES_URL);
   });
   main->on_open_download([this, main] {
 #if CROSSDESK_HAS_UPDATER

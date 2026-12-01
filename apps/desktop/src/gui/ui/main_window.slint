@@ -1,3 +1,5 @@
+import { DeviceHome, RecentConnection } from "deskx_home.slint";
+import { DeskTheme } from "desk_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { TrustedDevicesDialog, TrustedDeviceEntry, TrustStrings } from "trusted_devices.slint";
 import { ControllerEntry, ServerPanel, ServerStrings } from "server_window.slint";
@@ -22,20 +24,6 @@ import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
 import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
 import "../assets/fonts/message_spacing.ttf";
-
-export struct RecentConnection {
-    remote-id: string,
-    display-name: string,
-    host-name: string,
-    group-names: string,
-    online: bool,
-    lan: bool,
-    endpoint: string,
-    connected: bool,
-    thumbnail: image,
-    has-thumbnail: bool,
-    platform: string,
-}
 
 export struct ReleaseNoteBlock {
     content: styled-text,
@@ -402,15 +390,20 @@ component PasswordInput inherits FlatSurface {
 }
 
 export component MainWindow inherits Window {
+    in-out property <bool> deskx <=> DeskTheme.enabled;
+    in-out property <int> theme-mode <=> DeskTheme.mode;
+    in-out property <int> theme-draft;
+    private property <bool> chinese-ui: UiStrings.language == "语言" || UiStrings.language == "語言";
+    private property <bool> quick-page: false;
     title: root.window-title;
-    out property <string> window-title: root.gallery-mode ? "CrossDesk " + GalleryStrings.texts[54] : "CrossDesk";
-    icon: @image-url("../../../resources/linux/crossdesk_256x256.png");
-    preferred-width: root.minimum-window-width;
-    preferred-height: root.minimum-window-height;
+    out property <string> window-title: (root.deskx ? "DeskX" : "CrossDesk") + (root.gallery-mode ? " " + GalleryStrings.texts[54] : "");
+    icon: root.deskx ? @image-url("../../../resources/windows/deskx.png") : @image-url("../../../resources/linux/crossdesk_256x256.png");
+    preferred-width: root.deskx && !root.gallery-mode ? 1280px : root.minimum-window-width;
+    preferred-height: root.deskx && !root.gallery-mode ? 816px : root.minimum-window-height;
     min-width: root.minimum-window-width;
-    max-width: root.gallery-mode ? 16384px : root.minimum-window-width;
+    max-width: root.deskx || root.gallery-mode ? 16384px : root.minimum-window-width;
     min-height: root.minimum-window-height;
-    max-height: root.gallery-mode ? 16384px : root.minimum-window-height;
+    max-height: root.deskx || root.gallery-mode ? 16384px : root.minimum-window-height;
     no-frame: root.custom-titlebar;
     background: root.wayland-titlebar ? transparent : white;
     default-font-size: ImGuiFontStyle.base;
@@ -514,8 +507,8 @@ export component MainWindow inherits Window {
     in property <bool> wayland-titlebar: false;
     in property <bool> window-active: true;
     private property <length> titlebar-height:
-        root.custom-titlebar && !root.gallery-fullscreen ? (root.wayland-titlebar ? 32px : 31px) : 0px;
-    out property <length> minimum-window-width: 640px;
+        root.custom-titlebar && !root.gallery-fullscreen ? (root.deskx && !root.gallery-mode && !root.quick-page ? 74px : root.wayland-titlebar ? 32px : 31px) : 0px;
+    out property <length> minimum-window-width: root.deskx && !root.gallery-mode ? 760px : 640px;
     out property <length> minimum-window-height:
         (root.gallery-mode ? 448px : 472px) + root.titlebar-height;
     private property <length> wayland-corner-radius: 12px;
@@ -919,6 +912,7 @@ export component MainWindow inherits Window {
     callback cancel-portable-service;
     callback acknowledge-portable-service;
     callback acknowledge-portable-service-suppressed;
+    callback maximize-main();
     callback main-title-drag(int, length, length);
     callback minimize-main-window;
     callback close-main-window;
@@ -1107,6 +1101,7 @@ export component MainWindow inherits Window {
     changed settings-open => {
         root.settings-toggle-hint-visible = false;
         if root.settings-open {
+            root.theme-draft = root.theme-mode;
             root.settings-tab = 0;
             root.settings-scroll-y = 0px;
             root.menu-open = false;
@@ -1265,31 +1260,34 @@ export component MainWindow inherits Window {
         x: 0px;
         y: 0px;
         width: root.width;
-        height: 31px;
-        background: #f9f9f9;
+        height: root.titlebar-height;
+        property <bool> home: root.deskx && !root.gallery-mode && !root.quick-page;
+        background: root.deskx ? DeskTheme.canvas : #f9f9f9;
         z: 100;
 
+        if self.home: Rectangle { x: 0px; width: min(275px, root.width * 0.215); height: parent.height; background: DeskTheme.side; }
+        if self.home: Text { x: min(275px, root.width * 0.215) + min(50px, root.width * 0.04); height: parent.height; text: root.chinese-ui ? "我的设备    /    设备详情" : "My devices    /    Details"; color: DeskTheme.muted; vertical-alignment: center; }
         Image {
-            x: 8px;
-            y: 7px;
-            width: 16px;
-            height: 16px;
-            source: @image-url("../../../resources/linux/crossdesk_16x16.png");
+            x: parent.home ? 24px : 8px;
+            y: (parent.height - self.height) / 2;
+            width: parent.home ? 36px : 16px;
+            height: self.width;
+            source: root.deskx ? @image-url("../../../resources/windows/deskx.png") : @image-url("../../../resources/linux/crossdesk_16x16.png");
             image-fit: contain;
         }
         Text {
-            x: 30px;
+            x: parent.home ? 70px : 30px;
             width: parent.width - 122px;
             height: parent.height;
             text: root.title;
-            color: #202124;
-            font-size: 12px;
+            color: DeskTheme.text;
+            font-size: parent.home ? 26px : 12px; font-weight: 600;
             vertical-alignment: center;
             overflow: elide;
         }
         title-drag := TouchArea {
             x: 0px;
-            width: parent.width - 92px;
+            width: parent.width - (root.deskx ? 138px : 92px);
             property <int> phase: self.pressed ? 1 : 0;
             changed phase => {
                 if self.pressed { root.copy-feedback = CopyFeedback.idle; }
@@ -1297,8 +1295,9 @@ export component MainWindow inherits Window {
             }
             moved => { if (self.pressed) { root.main-title-drag(2, self.mouse-x, self.mouse-y); } }
         }
+        if self.home: WorkbenchButton { x: parent.width - 322px; y: (parent.height - self.height) / 2; width: 126px; height: 36px; border-radius: 18px; background: DeskTheme.side; text-color: DeskTheme.text; text: root.chinese-ui ? "＋ 快速连接" : "+ Connect"; clicked => { root.quick-page = true; } }
         minimize-button := Rectangle {
-            x: parent.width - 92px;
+            x: parent.width - (root.deskx ? 138px : 92px);
             width: 46px;
             height: parent.height;
             background: minimize-touch.pressed ? #c7c7c7
@@ -1308,8 +1307,8 @@ export component MainWindow inherits Window {
             accessible-label: UiStrings.window-minimize;
             accessible-action-default => { minimize-touch.clicked(); }
             Text {
-                text: FontAwesomeIcons.minus;
-                color: #202124;
+                text: root.deskx ? "−" : FontAwesomeIcons.minus;
+                color: DeskTheme.text;
                 font-family: "Font Awesome 6 Free";
                 font-weight: 900;
                 font-size: 10px;
@@ -1319,6 +1318,7 @@ export component MainWindow inherits Window {
             }
             minimize-touch := TouchArea { clicked => { root.minimize-main-window(); } }
         }
+        if root.deskx: WorkbenchButton { x: parent.width - 92px; width: 46px; height: parent.height; quiet: true; text: "□"; accessible-label: "Maximize / Restore"; clicked => { root.maximize-main(); } }
         close-button := Rectangle {
             x: parent.width - 46px;
             width: 46px;
@@ -1330,8 +1330,8 @@ export component MainWindow inherits Window {
             accessible-label: UiStrings.window-close;
             accessible-action-default => { close-touch.clicked(); }
             Text {
-                text: FontAwesomeIcons.xmark;
-                color: close-touch.has-hover || close-touch.pressed ? white : #202124;
+                text: root.deskx ? "×" : FontAwesomeIcons.xmark;
+                color: close-touch.has-hover || close-touch.pressed ? white : DeskTheme.text;
                 font-family: "Font Awesome 6 Free";
                 font-weight: 900;
                 font-size: 12px;
@@ -2216,6 +2216,22 @@ export component MainWindow inherits Window {
             }
         }
 
+        }
+        if root.deskx && !root.gallery-mode && !root.quick-page: DeviceHome {
+            z: 10; width: parent.width; height: parent.height;
+            devices: root.recent-connections; address: root.lan-mode ? root.lan-listener-address : root.local-id;
+            password: root.active-password; pending: root.connection-pending || root.lan-connecting;
+            chinese: root.chinese-ui;
+            files(id) => { root.send-controller-file(id); }
+            connect(id) => { root.recent-connect(id); }
+            quick => { root.quick-page = true; }
+            settings => { root.settings-open = true; }
+            trust => { root.trusted-devices-open = true; root.trust-action("open", "", ""); }
+        }
+        if root.deskx && root.quick-page && !root.gallery-mode: WorkbenchButton {
+            x: (parent.width - self.width) / 2; y: 6px; width: 108px; height: 28px;
+            border-radius: 14px; text: !root.chinese-ui ? "← Devices" : "← 我的设备";
+            clicked => { root.quick-page = false; }
         }
         gallery := GalleryView {
             y: 0px; width: parent.width;
@@ -3278,13 +3294,13 @@ export component MainWindow inherits Window {
             y: (parent.height - self.height) / 2;
             width: min(400px, parent.width - 40px);
             height: min(446px, parent.height - 16px);
-            background: #f8fafc; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
+            background: DeskTheme.dark ? DeskTheme.canvas : #f8fafc; border-radius: UiRadius.surface; outline-color: UiSurface.edge;
 
             TouchArea { clicked => { focus-sink.focus(); } }
             Text {
                 x: settings-dialog.content-inset; y: 18px;
                 width: parent.width - 2 * settings-dialog.content-inset; height: 27px;
-                text: UiStrings.settings; font-size: 20px; font-weight: 600; color: #22324a;
+                text: UiStrings.settings; font-size: 20px; font-weight: 600; color: DeskTheme.text;
             }
             // Match the compact connection-mode switch, centered in the tab row.
             FlatSurface {
@@ -3337,7 +3353,14 @@ export component MainWindow inherits Window {
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 4px;
                         spacing: 14px;
                         SettingsGroup {
-                            title: GalleryStrings.texts[114]; rows: 1;
+                            title: GalleryStrings.texts[114]; rows: root.deskx ? 2 : 1;
+                            if root.deskx: SettingsRow {
+                                label: !root.chinese-ui ? "Appearance" : "外观";
+                                SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px;
+                                    model: !root.chinese-ui ? ["System", "Light", "Dark"] : ["跟随系统", "浅色", "深色"];
+                                    current-index <=> root.theme-draft;
+                                }
+                            }
                             SettingsRow {
                                 label: UiStrings.language; divider: false;
                                 SettingsSelect { x: parent.width - 192px; y: 4px; width: 180px; model: root.language-options; current-index <=> root.language-index; }
@@ -3601,7 +3624,7 @@ export component MainWindow inherits Window {
             TouchArea { clicked => { focus-sink.focus(); } }
             Text {
                 x: 18px; y: 18px; width: parent.width - 36px; height: 24px;
-                text: UiStrings.self-hosted-settings; font-size: 16px; font-weight: 600; color: #22324a;
+                text: UiStrings.self-hosted-settings; font-size: 16px; font-weight: 600; color: DeskTheme.text;
             }
             Text { x: 18px; y: 56px; width: parent.width - 36px; height: 20px; text: UiStrings.server-host; color: #34445a; font-size: 12px; overflow: elide; vertical-alignment: center; }
             RoundedLineEdit {
@@ -4279,7 +4302,7 @@ export component MainWindow inherits Window {
         z: 250;
     }
 
-    if root.custom-titlebar: FlatSurface {
+    if root.custom-titlebar && !root.deskx: FlatSurface {
         x: 0px;
         y: 0px;
         width: root.width;

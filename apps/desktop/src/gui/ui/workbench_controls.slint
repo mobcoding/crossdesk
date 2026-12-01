@@ -1,16 +1,17 @@
+import { DeskTheme } from "desk_theme.slint";
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { ControlStyle, ButtonStyle } from "common.slint";
 // Colors and spacing for the connection workbench; shapes are shared app-wide.
 export global WorkbenchStyle {
-    out property <color> canvas: #edf2f8;
-    out property <color> surface: #ffffff;
-    out property <color> field-surface: #f5f7fb;
+    out property <color> canvas: DeskTheme.enabled ? DeskTheme.canvas : #edf2f8;
+    out property <color> surface: DeskTheme.dark ? DeskTheme.side : #ffffff;
+    out property <color> field-surface: DeskTheme.dark ? DeskTheme.side : #f5f7fb;
     out property <color> hover-surface: ControlStyle.hover;
     out property <color> pressed-surface: ControlStyle.pressed;
-    out property <color> separator: #e1e7ef;
-    out property <color> text: #1c2940;
-    out property <color> muted: #69788e;
+    out property <color> separator: DeskTheme.enabled ? DeskTheme.line : #e1e7ef;
+    out property <color> text: DeskTheme.enabled ? DeskTheme.text : #1c2940;
+    out property <color> muted: DeskTheme.enabled ? DeskTheme.muted : #69788e;
     out property <color> accent: #3564e3;
     out property <color> success: #18835a;
 }

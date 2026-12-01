@@ -5,6 +5,7 @@
  */
 
 #include "version_checker.h"
+#include "platform/desktop_product.h"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -26,10 +27,10 @@ namespace crossdesk {
 namespace {
 
 void LogHttpError(const httplib::Result& result) {
-  LOG_WARN("Failed to fetch version.json: error={}, message={}",
+  LOG_WARN("Failed to fetch update metadata: error={}, message={}",
            static_cast<int>(result.error()), httplib::to_string(result.error()));
 #ifdef CPPHTTPLIB_OPENSSL_SUPPORT
-  LOG_WARN("version.json SSL error={}, OpenSSL error={}", result.ssl_error(),
+  LOG_WARN("Update metadata SSL error={}, OpenSSL error={}", result.ssl_error(),
            result.ssl_openssl_error());
 #endif
 }
@@ -107,7 +108,11 @@ void ConfigureLinuxCaCerts(httplib::Client* cli) {
 }  // namespace
 
 std::optional<VersionInfo> CheckUpdate() {
+#ifdef _WIN32
+  httplib::Client cli("https://api.github.com");
+#else
   httplib::Client cli("https://version.crossdesk.cn");
+#endif
 
   cli.set_connection_timeout(5);
   cli.set_read_timeout(5);
@@ -119,11 +124,43 @@ std::optional<VersionInfo> CheckUpdate() {
   ConfigureLinuxCaCerts(&cli);
 #endif
 
+#ifdef _WIN32
+  auto res = cli.Get("/repos/" DESKX_GITHUB_REPO "/releases/latest",
+                     {{"User-Agent", "DeskX-UpdateChecker"},
+                      {"Accept", "application/vnd.github+json"}});
+#else
   auto res = cli.Get("/version.json");
+#endif
   if (res) {
     if (res->status == 200) {
       try {
         const auto manifest = nlohmann::json::parse(res->body);
+#ifdef _WIN32
+        if (manifest.at("draft").get<bool>() || manifest.at("prerelease").get<bool>())
+          return std::nullopt;
+        const auto tag = manifest.at("tag_name").get<std::string>();
+        if (tag.find_first_not_of("vV0123456789.+-") != std::string::npos)
+          return std::nullopt;
+        auto info = ParseVersionInfo({{"version", tag},
+                                      {"releaseName", manifest.value("name", nlohmann::json{})},
+                                      {"releaseNotes", manifest.value("body", nlohmann::json{})}});
+        if (!info) return std::nullopt;
+#if CROSSDESK_PORTABLE
+        const std::string filename = "deskx-win-x64-portable-" + tag + ".zip";
+#else
+        const std::string filename = "deskx-win-x64-" + tag + ".exe";
+#endif
+        const std::string url = DESKTOP_RELEASES_URL "/download/" + tag + "/" + filename;
+        for (const auto& asset : manifest.at("assets")) {
+          if (asset.value("name", "") == filename && asset.value("state", "") == "uploaded" &&
+              asset.value("browser_download_url", "") == url) {
+            info->download_url = url;
+            return info;
+          }
+        }
+        LOG_WARN("DeskX release {} is missing {}", tag, filename);
+        return std::nullopt;
+#else
         auto info = ParseVersionInfo(manifest);
         if (info) {
 #if defined(__OHOS__)
@@ -165,12 +202,13 @@ std::optional<VersionInfo> CheckUpdate() {
           LOG_WARN("version.json does not contain a valid version");
         }
         return info;
+#endif
       } catch (const std::exception& e) {
-        LOG_WARN("Failed to parse version.json: {}", e.what());
+        LOG_WARN("Failed to parse update metadata: {}", e.what());
         return std::nullopt;
       }
     } else {
-      LOG_WARN("Failed to fetch version.json: HTTP status={}", res->status);
+      LOG_WARN("Failed to fetch update metadata: HTTP status={}", res->status);
       return std::nullopt;
     }
   } else {

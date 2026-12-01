@@ -39,16 +39,16 @@ class WgcPluginCapturer final : public ScreenCapturer {
     }
 
     auto create_fn = reinterpret_cast<CreateFn>(
-        GetProcAddress(module, "CrossDeskCreateWgcCapturer"));
+        GetProcAddress(module, "DeskXCreateWgcCapturer"));
     auto destroy_fn = reinterpret_cast<DestroyFn>(
-        GetProcAddress(module, "CrossDeskDestroyWgcCapturer"));
+        GetProcAddress(module, "DeskXDestroyWgcCapturer"));
     if (!create_fn || !destroy_fn) {
       FreeLibrary(module);
       return nullptr;
     }
 
     auto create_with_rate = reinterpret_cast<decltype(&CrossDeskCreateWgcCapturerWithFrameRate)>(
-        GetProcAddress(module, "CrossDeskCreateWgcCapturerWithFrameRate"));
+        GetProcAddress(module, "DeskXCreateWgcCapturerWithFrameRate"));
     const auto read_rate = [](const void* context) {
       return static_cast<const std::atomic<int>*>(context)->load(std::memory_order_relaxed);
     };
@@ -120,9 +120,9 @@ class WgcPluginCapturer final : public ScreenCapturer {
   WgcPluginCapturer(HMODULE module, ScreenCapturer* impl, DestroyFn destroy_fn)
       : module_(module), impl_(impl), destroy_fn_(destroy_fn) {
     set_cursor_fn_ = reinterpret_cast<SetCursorFn>(
-        GetProcAddress(module, "CrossDeskSetWgcCursorCapture"));
+        GetProcAddress(module, "DeskXSetWgcCursorCapture"));
     frame_cursor_fn_ = reinterpret_cast<FrameCursorFn>(
-        GetProcAddress(module, "CrossDeskWgcFrameCapturesCursor"));
+        GetProcAddress(module, "DeskXWgcFrameCapturesCursor"));
     // Use the legacy restart path unless both parts of the extension exist.
     if (!frame_cursor_fn_) set_cursor_fn_ = nullptr;
   }
