@@ -69,6 +69,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <shellapi.h>
 
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
@@ -2387,6 +2388,9 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
                                    : slint::SharedString{});
   });
   main->on_cancel_update([this] {
+#ifdef _WIN32
+    cancel_download_ = true;
+#endif
 #if CROSSDESK_HAS_UPDATER
     if (updater_ && updater_->busy()) updater_->Cancel();
 #endif
@@ -2397,6 +2401,24 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
                                                    : DESKTOP_RELEASES_URL);
   });
   main->on_open_download([this, main] {
+#ifdef _WIN32
+    const auto& release = update_checker_->latest();
+    if (!release || release_download_.valid()) return;
+    main->set_about_open(false);
+    main->set_update_open(true);
+    install_launch_failed_ = false;
+    cancel_download_ = false;
+    download_progress_ = 0;
+    download_failed_ = false;
+    try {
+      release_download_ = std::async(std::launch::async, DownloadDeskXRelease, *release,
+          std::filesystem::absolute(path_manager_->GetCachePath() / "updates"),
+          std::ref(download_progress_), std::cref(cancel_download_));
+    } catch (const std::exception& error) {
+      LOG_WARN("Could not start DeskX download: {}", error.what());
+      download_failed_ = true;
+    }
+#else
 #if CROSSDESK_HAS_UPDATER
     const auto& latest = update_checker_->latest();
     if (updater_ && updater_->busy()) return;
@@ -2408,6 +2430,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     }
 #endif
     main->invoke_open_manual_download();
+#endif
   });
   main->on_confirm_update([this, main] {
     if (!main->get_update_confirm_open()) return;
@@ -3208,7 +3231,41 @@ void GuiApplication::Tick() {
 }
 
 void GuiApplication::PollUpdateCheck() {
-#if CROSSDESK_HAS_UPDATER
+#ifdef _WIN32
+  if (release_download_.valid() && release_download_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    try {
+      const auto installer = release_download_.get();
+      if (!cancel_download_) {
+        // The installer requests elevation. Keep the verified file pinned until
+        // Windows has started it, and exit only after a successful hand-off.
+        SHELLEXECUTEINFOW launch{sizeof(launch)};
+        launch.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+        launch.lpVerb = L"runas";
+        launch.lpFile = installer.path.c_str();
+        launch.nShow = SW_SHOWNORMAL;
+        if (ShellExecuteExW(&launch)) {
+          exit_ = true;
+          return;
+        }
+        install_launch_failed_ = true;
+        LOG_WARN("Could not start DeskX installer: {}", GetLastError());
+      }
+    } catch (const std::exception& error) {
+      download_failed_ = !cancel_download_;
+      LOG_WARN("DeskX download stopped: {}", error.what());
+    }
+  }
+  const bool busy = release_download_.valid();
+  for (const auto& window : {ui_->main, ui_->wall}) {
+    const bool chinese = window->get_chinese_ui();
+    std::string message;
+    if (busy) message = std::string(chinese ? "正在下载 " : "Downloading ") + std::to_string(download_progress_.load()) + "%";
+    else if (install_launch_failed_) message = chinese ? "安装未启动，可点击下载重试" : "Installation did not start. Click Download to retry.";
+    else if (download_failed_) message = chinese ? "下载失败，点击下载可重试" : "Download failed. Click Download to retry.";
+    window->set_update_install_busy(busy);
+    window->set_update_install_status(UiText(message));
+  }
+#elif CROSSDESK_HAS_UPDATER
   if (updater_) {
     // The event loop is running and initialization has completed.
     static bool startup_confirmed = false;
@@ -7831,6 +7888,10 @@ void GuiApplication::Cleanup() {
     ui_->tray->RemoveTrayIcon();
     ui_->tray.reset();
   }
+#endif
+#ifdef _WIN32
+  cancel_download_ = true;
+  if (release_download_.valid()) release_download_.wait();
 #endif
   ui_.reset();
   if (update_checker_) {

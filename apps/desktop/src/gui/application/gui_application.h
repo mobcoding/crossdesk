@@ -10,6 +10,10 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#ifdef _WIN32
+#include "version_checker.h"
+#endif
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -167,6 +171,13 @@ private:
   std::unique_ptr<UpdateChecker> update_checker_;
 #if CROSSDESK_HAS_UPDATER
   std::unique_ptr<updater::Controller> updater_;
+#endif
+#ifdef _WIN32
+  std::atomic<int> download_progress_{0};
+  std::atomic<bool> cancel_download_{false};
+  std::future<VerifiedInstaller> release_download_;
+  bool install_launch_failed_ = false;
+  bool download_failed_ = false;
 #endif
   CursorStateProvider cursor_state_provider_;
   std::unordered_map<std::string, CursorDeliveryState>

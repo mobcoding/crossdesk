@@ -19,6 +19,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -107,6 +108,75 @@ void ConfigureLinuxCaCerts(httplib::Client* cli) {
 
 }  // namespace
 
+#ifdef _WIN32
+VerifiedInstaller DownloadDeskXRelease(const VersionInfo& info,
+    const std::filesystem::path& directory, std::atomic<int>& progress,
+    const std::atomic<bool>& cancel) {
+  namespace fs = std::filesystem;
+  if (info.download_sha256.size() != 64 || !info.download_size || info.download_size > 2ULL * 1024 * 1024 * 1024 ||
+      info.download_url.find(DESKTOP_RELEASES_URL "/download/") != 0)
+    throw std::runtime_error("Invalid release asset");
+  const auto filename = info.download_url.substr(info.download_url.rfind('/') + 1);
+  fs::create_directories(directory);
+  const auto destination = directory / filename;
+  const auto temporary = directory / (updater::RandomId() + ".part");
+  try {
+    std::ofstream file(temporary, std::ios::binary);
+    if (!file) throw std::runtime_error("Cannot create download");
+    auto url = info.download_url;
+    unsigned long long received = 0;
+    for (int hop = 0; hop < 5; ++hop) {
+      const auto slash = url.find('/', 8);
+      const auto origin = url.substr(0, slash);
+      if ((origin != "https://github.com" && origin != "https://release-assets.githubusercontent.com" &&
+           origin != "https://objects.githubusercontent.com") || slash == std::string::npos)
+        throw std::runtime_error("Invalid release redirect");
+      httplib::Client client(origin);
+      client.set_connection_timeout(10);
+      client.set_read_timeout(30);
+      client.set_max_timeout(1800000);
+      bool redirect = false;
+      const auto res = client.Get(url.substr(slash),
+          [&](const httplib::Response& headers) {
+            redirect = headers.status >= 300 && headers.status < 400;
+            return !cancel && (redirect || headers.status == 200);
+          }, [&](const char* bytes, size_t count) {
+            if (cancel) return false;
+            if (redirect) return true;
+            if (count > info.download_size - received) return false;
+            file.write(bytes, count);
+            received += count;
+            progress = static_cast<int>(received * 100 / info.download_size);
+            return file.good();
+          });
+      if (!res || cancel) throw std::runtime_error("Release download interrupted");
+      if (!redirect) break;
+      url = res->get_header_value("Location");
+    }
+    file.close();
+    if (!file || received != info.download_size || cancel) throw std::runtime_error("Incomplete release");
+    fs::rename(temporary, destination);
+    VerifiedInstaller installer{destination, updater::PinHelper(destination)};
+    updater::Artifact artifact;
+    artifact.size = info.download_size;
+    artifact.sha256 = info.download_sha256;
+    try {
+      updater::VerifyPackage(destination, artifact);
+    } catch (...) {
+      installer.file_lock.reset();
+      std::error_code ignored;
+      fs::remove(destination, ignored);
+      throw;
+    }
+    return installer;
+  } catch (...) {
+    std::error_code ignored;
+    fs::remove(temporary, ignored);
+    throw;
+  }
+}
+#endif
+
 std::optional<VersionInfo> CheckUpdate() {
 #ifdef _WIN32
   httplib::Client cli("https://api.github.com");
@@ -145,15 +215,17 @@ std::optional<VersionInfo> CheckUpdate() {
                                       {"releaseName", manifest.value("name", nlohmann::json{})},
                                       {"releaseNotes", manifest.value("body", nlohmann::json{})}});
         if (!info) return std::nullopt;
-#if CROSSDESK_PORTABLE
-        const std::string filename = "deskx-win-x64-portable-" + tag + ".zip";
-#else
         const std::string filename = "deskx-win-x64-" + tag + ".exe";
-#endif
         const std::string url = DESKTOP_RELEASES_URL "/download/" + tag + "/" + filename;
         for (const auto& asset : manifest.at("assets")) {
           if (asset.value("name", "") == filename && asset.value("state", "") == "uploaded" &&
               asset.value("browser_download_url", "") == url) {
+            info->download_size = asset.at("size").get<unsigned long long>();
+            const auto digest = asset.value("digest", nlohmann::json{});
+            if (digest.is_string()) {
+              const auto value = digest.get<std::string>();
+              if (value.compare(0, 7, "sha256:") == 0) info->download_sha256 = value.substr(7);
+            }
             info->download_url = url;
             return info;
           }

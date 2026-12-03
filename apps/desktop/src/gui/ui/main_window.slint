@@ -413,7 +413,7 @@ export component MainWindow inherits Window {
     in-out property <bool> deskx <=> DeskTheme.enabled;
     in-out property <int> theme-mode <=> DeskTheme.mode;
     in-out property <int> theme-draft;
-    private property <bool> chinese-ui: UiStrings.language == "语言" || UiStrings.language == "語言";
+    out property <bool> chinese-ui: UiStrings.language == "语言" || UiStrings.language == "語言";
     private property <DeskPage> content-page: DeskPage.devices;
     out property <bool> gallery-visible: root.gallery-mode || (root.workspace && root.page == DeskPage.gallery);
     changed gallery-visible => {
@@ -841,6 +841,24 @@ export component MainWindow inherits Window {
         root.update-check-status == UpdateCheckStatus.checking ? UiStrings.checking-for-updates :
         root.update-check-status == UpdateCheckStatus.up-to-date ? UiStrings.up-to-date :
         root.update-check-status == UpdateCheckStatus.failed ? UiStrings.update-check-failed : "";
+    private property <bool> notify-update-check;
+    private property <string> check-toast;
+    changed update-check-status => {
+        if root.notify-update-check && root.update-check-status != UpdateCheckStatus.checking {
+            root.notify-update-check = false;
+            root.check-toast = root.update-status-text;
+        }
+    }
+    Timer {
+        interval: 3s; running: root.check-toast != "";
+        triggered => { root.check-toast = ""; }
+    }
+    if root.check-toast != "": WorkbenchNotice {
+        x: (parent.width - self.width) / 2; y: parent.height - self.height - 28px;
+        z: 110; text: root.check-toast;
+        error: root.update-check-status == UpdateCheckStatus.failed;
+        icon: self.error ? FontAwesomeIcons.xmark : "\u{f00c}";
+    }
     in property <string> current-version: "";
     in property <string> latest-version: "";
     in property <string> release-name: "";
@@ -4371,11 +4389,12 @@ export component MainWindow inherits Window {
                         CaptionMenuRow {
                             label: UiStrings.check-for-updates; mark: FontAwesomeIcons.circle-arrow-up;
                             enabled: root.update-check-status != UpdateCheckStatus.checking && !root.update-install-busy;
-                            clicked => { root.check-for-updates(); }
-                        }
-                        if root.update-status-text != "": Text {
-                            text: root.update-status-text; color: DeskTheme.muted; font-size: 12px;
-                            wrap: word-wrap; horizontal-alignment: center;
+                            clicked => {
+                                update-menu.close();
+                                root.check-toast = "";
+                                root.notify-update-check = true;
+                                root.check-for-updates();
+                            }
                         }
                     }
                 }

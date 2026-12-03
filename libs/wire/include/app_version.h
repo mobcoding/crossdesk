@@ -23,6 +23,8 @@ struct VersionInfo {
   std::string download_url;
   // Opaque signed desktop artifact envelope; ignored by mobile controllers.
   std::string update_envelope;
+  std::string download_sha256;
+  unsigned long long download_size = 0;
 };
 
 // Shared release parsing and comparison for desktop and mobile controllers.
