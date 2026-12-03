@@ -67,6 +67,12 @@ component IndicatorNavRow inherits NavRow {
 export component DeviceHome inherits Rectangle {
     in property <[RecentConnection]> devices;
     in property <bool> pending;
+    in property <bool> ip-enabled;
+    in property <string> input-error;
+    callback format-id(string) -> string;
+    callback clear-error();
+    callback connect-id(string);
+    callback open-ip();
     in property <bool> chinese: true;
     in property <DeskPage> page;
     in property <length> side-width;
@@ -217,7 +223,81 @@ export component DeviceHome inherits Rectangle {
             text: root.mobile ? (root.chinese ? "移动主控端" : "Mobile controller")
                 : (root.chinese ? "会话已连接" : "Session connected");
         }
-        card := Rectangle {
+        intro := Text {
+            visible: !root.has-device; y: header.height + 8px; width: parent.width;
+            text: root.chinese ? "在另一台电脑上打开 DeskX，将它的设备 ID 填在下方。"
+                : "Open DeskX on the other computer and enter its device ID below.";
+            font-size: 14px; color: T.muted; wrap: word-wrap;
+        }
+        if !root.has-device: form := Rectangle {
+            private property <bool> show-help;
+            y: header.height + 8px + intro.preferred-height + 18px;
+            width: parent.width; height: divider.y + 56px + (show-help ? help-text.preferred-height + 14px : 0px);
+            border-radius: 12px; border-width: 1px; border-color: T.line;
+            background: T.dark ? #232c38 : T.side;
+            Text {
+                x: 21px; y: 15px; height: 24px; color: T.text; font-size: 15px; font-weight: 600;
+                text: root.chinese ? "设备 ID" : "Device ID";
+            }
+            field := Rectangle {
+                x: 21px; y: 46px; width: submit.x - self.x - 10px; height: 44px;
+                border-radius: 8px; background: T.canvas; border-width: 1px;
+                border-color: root.input-error != "" ? #d46464 : editor.has-focus ? T.blue : T.muted;
+                if editor.text == "": Text {
+                    x: 12px; width: parent.width - 24px; height: parent.height; vertical-alignment: center;
+                    font-size: 15px; color: T.muted; overflow: elide;
+                    text: root.chinese ? "输入或粘贴对方的设备 ID" : "Enter or paste a device ID";
+                }
+                editor := TextInput {
+                    x: 12px; width: parent.width - 24px; height: parent.height; vertical-alignment: center;
+                    single-line: true; input-type: number; enabled: !root.pending; color: T.text; font-size: 16px;
+                    accessible-label: root.chinese ? "设备 ID" : "Device ID";
+                    edited => {
+                        root.clear-error();
+                        let formatted = root.format-id(self.text);
+                        if self.text != formatted {
+                            self.text = formatted;
+                            self.set-selection-offsets(formatted.character-count, formatted.character-count);
+                        }
+                    }
+                    accepted => { if !root.pending { root.connect-id(self.text); } }
+                }
+            }
+            submit := Pill {
+                x: parent.width - self.width - 21px; y: field.y; width: 112px; height: field.height;
+                quiet: false; primary: true; text-color: white; enabled: !root.pending;
+                text: root.pending ? GalleryStrings.texts[56] : (root.chinese ? "连接" : "Connect");
+                clicked => { root.connect-id(editor.text); }
+            }
+            error-text := Text {
+                x: field.x; y: field.y + field.height + 4px; width: parent.width - 42px;
+                text: root.input-error; font-size: 13px; color: T.dark ? #ffa4a4 : #ad3434; wrap: word-wrap;
+            }
+            divider := Rectangle {
+                x: field.x; y: field.y + field.height + 18px + (root.input-error != "" ? error-text.preferred-height : 0px);
+                width: parent.width - 42px; height: 1px; background: T.line;
+            }
+            Pill {
+                x: 12px; y: divider.y + 10px; width: root.chinese ? 158px : 184px;
+                icon: "\u{f059}"; icon-color: T.blue;
+                text: root.chinese ? "在哪里查看设备 ID？" : "Where is the device ID?";
+                text-color: T.blue; text-size: 13px;
+                clicked => { form.show-help = !form.show-help; }
+            }
+            if root.ip-enabled: Pill {
+                x: parent.width - self.width - 12px; y: divider.y + 10px; width: 110px;
+                text: root.chinese ? "使用 IP 连接  ›" : "Use IP address  ›";
+                text-color: T.blue; text-size: 13px; enabled: !root.pending;
+                clicked => { root.open-ip(); }
+            }
+            help-text := Text {
+                visible: form.show-help; x: field.x; y: divider.y + 50px; width: divider.width;
+                text: root.chinese ? "在另一台电脑上打开「远程协助 → 快速连接」，切换到 ID 模式，复制本机的 9 位设备 ID。"
+                    : "On the other computer, open Remote assistance → Quick connect, select ID mode and copy the local 9-digit ID.";
+                color: T.muted; font-size: 14px; wrap: word-wrap;
+            }
+        }
+        if root.has-device: card := Rectangle {
             y: header.height + 18px + (root.mobile || root.device.connected ? 24px : 0px);
             width: parent.width; height: hero.height + (root.has-device ? 56px : 0px) + (root.info-open ? 52px : 0px);
             background: T.side; border-radius: 14px; clip: true;
@@ -231,17 +311,16 @@ export component DeviceHome inherits Rectangle {
                 if root.mobile || !root.device.has-thumbnail: Text {
                     height: parent.height - (enter.visible ? 48px : 0px); y: 0px;
                     horizontal-alignment: center; vertical-alignment: center; color: T.muted;
-                    text: root.has-device ? (root.chinese ? "暂无桌面快照" : "No desktop snapshot") : "DeskX";
+                    text: root.chinese ? "暂无桌面快照" : "No desktop snapshot";
                 }
                 enter := Pill {
-                    visible: !root.has-device || (!root.mobile && (root.online || root.direct-idle));
+                    visible: !root.mobile && (root.online || root.direct-idle);
                     x: (parent.width - self.width) / 2; y: parent.height - self.height - 18px;
                     width: 144px; height: 42px; text-color: #182738;
                     quiet: false; normal-background: white; normal-outline-color: transparent;
                     hover-background: #ecf2ff; pressed-background: #dae5f8; enabled: !root.pending;
-                    text: root.has-device ? (root.chinese ? "进入桌面   →" : "Open desktop   →")
-                        : (root.chinese ? "快速连接" : "Quick connect");
-                    clicked => { if root.has-device { root.connect(root.device.remote-id); } else { root.navigate(DeskPage.quick); } }
+                    text: root.chinese ? "进入桌面   →" : "Open desktop   →";
+                    clicked => { root.connect(root.device.remote-id); }
                 }
             }
             if root.has-device: HorizontalLayout {
