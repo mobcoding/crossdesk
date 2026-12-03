@@ -187,6 +187,7 @@ struct RemoteSession {
       std::make_shared<VideoLatencyStats>();
   std::atomic<bool> frame_dirty_{true};
   std::atomic<bool> last_focused_stream_{false};
+  bool open_files_on_connect_ = false;  // UI thread, consumed after authorization.
   std::atomic<bool> stream_window_open_{true};
   std::string remote_host_name_;
   // Host metadata and dismissal state belong to this connection and are

@@ -14,7 +14,7 @@ export component DeskCaptionButton inherits Rectangle {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         width: 16px; height: 16px;
         source: root.icon;
-        colorize: root.close-button && (touch.has-hover || touch.pressed) ? white : DeskTheme.muted;
+        colorize: root.close-button && (touch.has-hover || touch.pressed) ? white : DeskTheme.text;
         accessible-role: none;
     }
     touch := TouchArea { clicked => { root.clicked(); } }

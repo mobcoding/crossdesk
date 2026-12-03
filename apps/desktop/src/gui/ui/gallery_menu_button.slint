@@ -10,6 +10,8 @@ export component GalleryMenuButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> opens-up: false;
     in property <bool> compact-trigger: false;
+    in property <bool> vertical-dots: false;
+    in property <color> dot-color: #35445e;
     in property <bool> compact-menu: false;
     in property <length> menu-width: 200px;
     in property <length> horizontal-padding: 12px;
@@ -90,15 +92,15 @@ export component GalleryMenuButton inherits Rectangle {
             horizontal-alignment: center; vertical-alignment: center;
         }
         if root.compact-trigger: FlatSurface {
-            background: more-touch.pressed || popup.is-open ? ControlStyle.selected : more-touch.has-hover ? ControlStyle.hover : white;
+            background: more-touch.pressed || popup.is-open ? ControlStyle.selected : more-touch.has-hover ? ControlStyle.hover : root.vertical-dots ? transparent : white;
             border-radius: UiRadius.menu;
-            outline-color: trigger-focus.has-focus ? UiSurface.focus : UiSurface.edge;
+            outline-color: trigger-focus.has-focus ? UiSurface.focus : root.vertical-dots ? transparent : UiSurface.edge;
             animate background, outline-color { duration: 120ms; }
             for dot in 3: Rectangle {
-                x: parent.width / 2 - 6px + dot * 5px;
-                y: (parent.height - self.height) / 2;
+                x: (parent.width - self.width) / 2 + (root.vertical-dots ? 0px : (dot - 1) * 5px);
+                y: (parent.height - self.height) / 2 + (root.vertical-dots ? (dot - 1) * 5px : 0px);
                 width: 2px; height: 2px; border-radius: 1px;
-                background: #35445e;
+                background: root.dot-color;
             }
             more-touch := TouchArea {
                 enabled: root.enabled;
@@ -108,7 +110,7 @@ export component GalleryMenuButton inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: root.width - self.width;
+        x: root.vertical-dots ? (root.width - self.width) / 2 : root.width - self.width;
         y: root.opens-up ? -self.height - 4px : root.height + 4px;
         width: root.menu-width;
         height: root.items.length * root.row-height + root.menu-padding * 2

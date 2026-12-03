@@ -473,13 +473,13 @@ void FileTransferManager::SetBrowserSupport(PeerEventHandler* handler,
     browser_opened_.erase(remote);
   }
   browser_peers_[remote] = events;
-  if (supported) browser_supported_.insert(remote);
-  else browser_supported_.erase(remote);
+  browser_supported_[remote] = supported ? Support::supported : Support::unsupported;
 }
 
-bool FileTransferManager::BrowserSupported(const std::string& remote) {
+FileTransferManager::Support FileTransferManager::BrowserSupport(const std::string& remote) {
   std::lock_guard lock(browser_mutex_);
-  return browser_supported_.count(remote) != 0;
+  const auto it = browser_supported_.find(remote);
+  return it == browser_supported_.end() ? Support::unknown : it->second;
 }
 
 bool FileTransferManager::OpenBrowser(const std::string& remote) {
@@ -497,7 +497,9 @@ bool FileTransferManager::OpenBrowser(const std::string& remote) {
   }
   browser_peers_[remote] = events;
   // Opening the legacy file picker authorizes a send, not disk browsing.
-  if (browser_supported_.count(remote)) browser_opened_.insert(remote);
+  const auto support = browser_supported_.find(remote);
+  if (support != browser_supported_.end() && support->second == Support::supported)
+    browser_opened_.insert(remote);
   return true;
 }
 

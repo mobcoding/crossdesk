@@ -109,7 +109,8 @@ void GuiRuntime::HandlePendingRejoins() {
     // cache (for example, a newly added DeskHub device). A failed presence
     // probe has no auth callback and would leave the prompt validating forever.
     ConnectTo(props->remote_id_, props->remote_password_,
-              props->remember_password_, true, props->wall_managed_.load());
+              props->remember_password_, true, props->wall_managed_.load(),
+              props->open_files_on_connect_);
   }
 }
 
@@ -576,8 +577,8 @@ void GuiRuntime::HandleSessionCleanup() {
     recent_connection_image_save_time_ = 0;
   }
   for (const auto& [id, request] : reconnects) {
-    ConnectTo(id, request.password.c_str(), request.remember_password, false,
-              request.background);
+    ConnectTo(id, request.password.c_str(), request.remember_password, request.open_files,
+              request.background, request.open_files);
   }
 }
 
@@ -658,7 +659,7 @@ std::shared_ptr<GuiRuntime::RemoteSession> GuiRuntime::FindRemoteSession(
 
 int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
                           bool remember_password, bool bypass_presence_check,
-                          bool background) {
+                          bool background, bool open_files) {
   // Do not recreate a failed peer or send another probe during a server cooldown.
   if (const auto current = FindRemoteSession(remote_id);
       current && current->connection_auth_.Get().retry_after > 0) {
@@ -669,7 +670,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
   }
   if (session_cleanup_tasks_.count(remote_id)) {
     pending_reconnects_[remote_id] = {password ? password : "",
-                                      remember_password, background};
+                                      remember_password, background, open_files};
     LOG_INFO("Reconnect queued until previous peer is destroyed");
     return 0;
   }
@@ -727,7 +728,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
         pending_reconnects_[remote_id] = {
             keep_stored_password ? std::string(stale->remote_password_)
                                  : std::string(password),
-            remember_password, background};
+            remember_password, background, open_files};
         CloseRemoteSession(stale);
         LOG_INFO("Reconnecting after terminal peer status {}",
                  static_cast<int>(status));
@@ -753,10 +754,11 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
             config_center_->GetSignalServerHost(), config_center_->GetSignalServerPort(),
             remote_id}).dump();
         props->wall_managed_ = background;
-        props->stream_window_open_ = !background;
-        props->control_mouse_ = !background;
-        props->enable_mouse_control_ = !background;
-        props->audio_capture_button_pressed_ = !background;
+        const bool open_desktop = !background && !open_files;
+        props->stream_window_open_ = open_desktop;
+        props->control_mouse_ = open_desktop;
+        props->enable_mouse_control_ = open_desktop;
+        props->audio_capture_button_pressed_ = open_desktop;
         memcpy(&props->params_, &params_, sizeof(MiniRtcParams));
         props->params_.user_id = props->local_id_.c_str();
         props->params_.on_receive_video_frame = PeerEventHandler::OnReceiveVideoBuffer;
@@ -806,7 +808,8 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     props->wall_managed_ = true;
     MuteRemoteAudio(props);
   } else {
-    props->stream_window_open_ = true;
+    props->open_files_on_connect_ = open_files;
+    props->stream_window_open_ = !open_files;
   }
   if (!props->connection_established_) {
     if (!background) show_connection_status_window_ = true;

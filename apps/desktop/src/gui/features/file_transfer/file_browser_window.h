@@ -94,6 +94,8 @@ class FileBrowserWindow {
   std::map<uint32_t, FileTransferManager::FileTransferState::FileTransferInfo> history_;
   std::shared_ptr<slint::VectorModel<ui::BrowserTask>> tasks_ =
       std::make_shared<slint::VectorModel<ui::BrowserTask>>();
+  bool waiting_for_support_ = false;
+  std::chrono::steady_clock::time_point support_deadline_{};
   std::chrono::steady_clock::time_point next_sync_{}, refresh_at_{};
 };
 

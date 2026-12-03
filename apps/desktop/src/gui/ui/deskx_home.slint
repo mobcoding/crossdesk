@@ -1,3 +1,4 @@
+import { GalleryMenuButton } from "gallery_menu_button.slint";
 import { ScrollView } from "std-widgets.slint";
 import { DeskTheme as T } from "desk_theme.slint";
 import { FontAwesomeIcons } from "common.slint";
@@ -69,6 +70,9 @@ export component DeviceHome inherits Rectangle {
     in property <bool> chinese: true;
     in property <DeskPage> page;
     in property <length> side-width;
+    callback refresh-device();
+    callback rename-device(string, string);
+    callback delete-device(string);
     callback files(string); callback connect(string); callback navigate(DeskPage);
     in-out property <int> selected: 0;
     private property <bool> info-open: false;
@@ -182,11 +186,30 @@ export component DeviceHome inherits Rectangle {
                 }
             }
             heading := Text {
-                horizontal-stretch: 1; min-width: 0px;
+                horizontal-stretch: 0; min-width: 0px;
                 text: root.has-device ? (root.device.display-name == "" ? root.device.remote-id : root.device.display-name)
                     : (root.chinese ? "连接第一台设备" : "Connect your first device");
                 wrap: word-wrap; overflow: elide; font-size: 25px; font-weight: 650;
                 color: root.has-device && !root.online ? T.muted : T.text; vertical-alignment: center;
+            }
+            if root.has-device: GalleryMenuButton {
+                width: 28px; height: 28px; y: (header.height - self.height) / 2;
+                compact-trigger: true; vertical-dots: true; dot-color: T.text;
+                text: root.chinese ? "更多" : "More";
+                items: [
+                    {label: root.chinese ? "刷新" : "Refresh", enabled: true},
+                    {label: root.chinese ? "重命名" : "Rename", enabled: true},
+                    {label: root.chinese ? "删除设备" : "Delete device", enabled: true},
+                ];
+                item-icons: [FontAwesomeIcons.rotate, FontAwesomeIcons.pen, FontAwesomeIcons.trash-can];
+                destructive-index: 2;
+                property <string> target: root.device.remote-id;
+                changed target => { self.close-menu(); }
+                selected(index) => {
+                    if index == 0 { root.refresh-device(); }
+                    else if index == 1 { root.rename-device(self.target, root.device.display-name); }
+                    else { root.delete-device(self.target); }
+                }
             }
         }
         if root.mobile || root.device.connected: context := Text {
@@ -227,7 +250,7 @@ export component DeviceHome inherits Rectangle {
                 if !root.mobile: Pill {
                     y: 11px; icon: FontAwesomeIcons.file-lines; icon-color: T.muted;
                     text: root.chinese ? "文件传输" : "File transfer";
-                    enabled: root.device.connected; clicked => { root.files(root.device.remote-id); }
+                    enabled: root.has-device && root.online && !root.pending; clicked => { root.files(root.device.remote-id); }
                 }
                 Pill {
                     y: 11px; icon: FontAwesomeIcons.display; icon-color: T.muted;

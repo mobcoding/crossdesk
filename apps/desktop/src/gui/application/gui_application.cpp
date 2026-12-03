@@ -1708,6 +1708,28 @@ void GuiApplication::InitializeUi() {
     if (index >= 0 && index < static_cast<int>(ui_->controller_ids.size()))
       selected_server_remote_id_ = ui_->controller_ids[index];
   });
+  ui_->main->on_refresh_device([this] {
+    reload_recent_connections_ = true;
+    need_to_send_recent_connections_ = true;
+  });
+  ui_->main->on_device_files([this](slint::SharedString value) {
+    const std::string id(value);
+    if (auto session = FindRemoteSession(id); session && !session->closing_ &&
+        session->connection_established_) {
+      OpenFileManager(session->remote_id_, true);
+      return;
+    }
+    if (!device_presence_cache_.IsOnline(id) || !gallery::Workspace::ValidId(id)) {
+      ui_->main->set_offline_warning(UiText(localization::device_offline[localization_language_index_]));
+      return;
+    }
+    for (const auto& [_, recent] : recent_connections_) {
+      if (recent.remote_id != id) continue;
+      if (ConnectTo(id, recent.password.c_str(), recent.remember_password, true, false, true) < 0)
+        ui_->main->set_offline_warning(UiText(localization::device_offline[localization_language_index_]));
+      return;
+    }
+  });
   ui_->main->on_send_controller_file([this](slint::SharedString id) {
     OpenFileManager(std::string(id));
   });
@@ -2442,6 +2464,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_connection_acknowledge([this] {
     const auto props = FindRemoteSession(ui_->connection_dialog_remote_id);
     if (props) {
+      props->open_files_on_connect_ = false;
       const MiniRtcConnectionStatus status = props->connection_status_.load();
       if (status == MiniRtcConnectionStatus::MiniRtcConnectionNoSuchTransmissionId ||
           status == MiniRtcConnectionStatus::MiniRtcConnectionRemoteUnavailable) {
@@ -4014,6 +4037,9 @@ void GuiApplication::SyncConnectionDialog() {
       ? FindRemoteSession(gallery_dialog ? ui_->gallery_auth_id : connection_dialog_target_)
       : nullptr;
   if (!props || props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected) {
+    if (props && props->open_files_on_connect_ && !props->closing_ &&
+        (!props->connection_established_ || !props->peer_events_ || !props->peer_events_->DataAllowed()))
+      return;
     if (props) ui_->gallery_auth_id.clear();
     show_connection_status_window_ = false;
     for (const auto& window : {ui_->main, ui_->wall}) {
@@ -4021,6 +4047,10 @@ void GuiApplication::SyncConnectionDialog() {
       window->set_connection_dialog_open(false);
     }
     ui_->connection_password_initialized = false;
+    if (props && props->open_files_on_connect_ && !props->closing_) {
+      props->open_files_on_connect_ = false;
+      OpenFileManager(props->remote_id_, true);
+    }
     return;
   }
 
@@ -4943,9 +4973,9 @@ std::string GuiApplication::SessionDisplayName(const std::string& remote) {
   return name == device.remote_id ? std::string{} : name;
 }
 
-void GuiApplication::OpenFileManager(const std::string& remote) {
+void GuiApplication::OpenFileManager(const std::string& remote, bool device_details) {
   if (!transfers_.OpenBrowser(remote)) return;
-  if (!transfers_.BrowserSupported(remote)) {
+  if (!device_details && transfers_.BrowserSupport(remote) == FileTransferManager::Support::unsupported) {
     // Host information from older clients omits the capability. Use their
     // existing file protocol and picker directly, without a directory RPC.
     const auto generation = transfers_.browser().Generation(remote);

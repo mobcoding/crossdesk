@@ -287,6 +287,20 @@ void FileBrowserWindow::Navigate(bool remote, const std::string& path, bool tree
   if (window_->get_drag_active()) CancelDrag();
   if (remote && !transfers_.BrowserConnected(remote_)) { Notice(Error("disconnected"), true); return; }
   auto& pane = panes_[remote];
+  if (remote) {
+    const auto support = transfers_.BrowserSupport(remote_);
+    if (support != FileTransferManager::Support::supported) {
+      waiting_for_support_ = support == FileTransferManager::Support::unknown;
+      support_deadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(12);
+      pane.busy = waiting_for_support_;
+      pane.error = waiting_for_support_ ? "" : Tr("远端版本不支持文件浏览。", "This peer does not support file browsing.");
+      UpdatePane(true);
+      return;
+    }
+    // Register the explicit browser open if host information arrived after Show.
+    if (!transfers_.OpenBrowser(remote_)) return;
+    waiting_for_support_ = false;
+  }
   for (auto it = requests_.begin(); it != requests_.end();) {
     if (it->second.remote == remote && it->second.tree == tree &&
         (!tree || it->second.path == path)) {
@@ -505,6 +519,15 @@ bool FileBrowserWindow::Tick() {
   const auto now = std::chrono::steady_clock::now();
   if (now < next_sync_) return true;
   next_sync_ = now + std::chrono::milliseconds(150);
+  if (waiting_for_support_) {
+    if (transfers_.BrowserSupport(remote_) != FileTransferManager::Support::unknown) {
+      Navigate(true, panes_[1].path);
+    } else if (panes_[1].busy && now >= support_deadline_) {
+      panes_[1].busy = false;
+      panes_[1].error = Tr("尚未收到远端的文件浏览能力信息。", "Waiting for file browsing information from the peer.");
+      UpdatePane(true);
+    }
+  }
   for (auto& event : transfers_.browser().TakeEvents(remote_)) {
     if (!event.id) {
       const bool ok = event.result.value("ok", false);

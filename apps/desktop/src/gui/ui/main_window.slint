@@ -38,6 +38,25 @@ enum CopyFeedback { idle, success, failed }
 enum CopyTarget { address, password }
 enum SponsorPlatform { afdian, kofi, github }
 
+component CaptionMenuRow inherits WorkbenchButton {
+    in property <string> label;
+    in property <string> mark;
+    height: 32px; quiet: true; border-radius: 5px;
+    accessible-label: root.label;
+    hover-background: DeskTheme.side; pressed-background: DeskTheme.selected;
+    Text {
+        x: 8px; width: 18px; height: parent.height;
+        font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 14px;
+        text: root.mark; color: DeskTheme.text;
+        vertical-alignment: center; horizontal-alignment: center;
+    }
+    Text {
+        x: 38px; width: parent.width - self.x - 8px; height: parent.height;
+        text: root.label; color: DeskTheme.text; font-size: 13px;
+        vertical-alignment: center; overflow: elide;
+    }
+}
+
 component CopyButton inherits WorkbenchButton {
     in property <CopyFeedback> feedback;
     in property <string> success-description: copied-label.text;
@@ -549,6 +568,8 @@ export component MainWindow inherits Window {
     in-out property <bool> controller-panel-open: false;
     in-out property <bool> confirming-disconnect: false;
     callback controller-selected(int);
+    callback refresh-device();
+    callback device-files(string);
     callback send-controller-file(string);
     callback disconnect-controller(string);
     callback disconnect-all-controllers();
@@ -1013,9 +1034,10 @@ export component MainWindow inherits Window {
         && root.offline-warning == "" && root.lan-access-warning == "";
     out property <bool> can-show-release-welcome: !root.release-welcome-open
         && root.main-unobstructed;
-    // Follow the first available update. Dismissing the dialog replaces this
+    private property <bool> title-update-menu: root.workspace && root.custom-titlebar;
+    // On windows without the title-bar update button, follow the first available update. Dismissing the dialog replaces this
     // binding, so background checks do not reopen it during this launch.
-    in-out property <bool> update-open: root.update-available;
+    in-out property <bool> update-open: !root.title-update-menu && root.update-available;
     private property <bool> update-dialog-visible:
         root.update-open && root.update-available
         && !root.release-welcome-pending && !root.release-welcome-open;
@@ -1319,7 +1341,7 @@ export component MainWindow inherits Window {
         }
         title-drag := TouchArea {
             x: 0px;
-            width: parent.width - (root.deskx ? 76px : 92px);
+            width: parent.width - (root.title-update-menu ? (root.update-available ? 156px : 120px) : root.deskx ? 76px : 92px);
             property <int> phase: self.pressed ? 1 : 0;
             changed phase => {
                 if self.pressed { root.copy-feedback = CopyFeedback.idle; }
@@ -1330,6 +1352,51 @@ export component MainWindow inherits Window {
         if root.deskx: HorizontalLayout {
             x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2;
             width: self.preferred-width; height: 28px; spacing: 8px;
+            if root.title-update-menu && root.update-available: DeskCaptionButton {
+                icon: @image-url("../assets/window/update.svg");
+                accessible-label: UiStrings.update-available + " " + root.latest-version;
+                clicked => {
+                    if root.update-install-busy { root.update-open = true; }
+                    else { root.open-download(); }
+                }
+            }
+            if root.title-update-menu: DeskCaptionButton {
+                icon: @image-url("icons/menu.svg");
+                accessible-label: root.chinese-ui ? "更多" : "More";
+                clicked => { update-menu.show(); }
+                update-menu := PopupWindow {
+                    close-policy: close-on-click-outside;
+                    x: parent.width - self.width; y: parent.height + 4px;
+                    width: 202px; height: menu-content.preferred-height + 8px;
+                    Rectangle {
+                        background: DeskTheme.canvas; border-radius: 8px;
+                        border-width: 1px; border-color: DeskTheme.line;
+                        menu-content := VerticalLayout {
+                            x: 5px; y: 4px; width: parent.width - 10px;
+                            CaptionMenuRow {
+                                label: FeedbackStrings.title; mark: "\u{f059}";
+                                clicked => { update-menu.close(); root.feedback-open = true; }
+                            }
+                            CaptionMenuRow {
+                                label: UiStrings.about; mark: "\u{f05a}";
+                                clicked => { update-menu.close(); root.about-open = true; }
+                            }
+                            Rectangle { height: 1px; background: DeskTheme.line; }
+                            CaptionMenuRow {
+                                label: UiStrings.check-for-updates; mark: FontAwesomeIcons.circle-arrow-up;
+                                enabled: root.update-check-status != UpdateCheckStatus.checking && !root.update-install-busy;
+                                clicked => { root.check-for-updates(); }
+                            }
+                            if root.update-status-text != "": Text {
+                                text: root.update-status-text; color: DeskTheme.muted; font-size: 12px;
+                                wrap: word-wrap; horizontal-alignment: center;
+                            }
+                        }
+                    }
+                }
+                changed has-update => { if self.has-update { update-menu.close(); } }
+                property <bool> has-update: root.update-check-status == UpdateCheckStatus.available;
+            }
             DeskCaptionButton {
                 icon: @image-url("../assets/window/minimize.svg");
                 accessible-label: UiStrings.window-minimize;
@@ -1405,7 +1472,14 @@ export component MainWindow inherits Window {
             devices: root.sidebar-devices; selected <=> root.sidebar-selection;
             pending: root.connection-pending || root.lan-connecting;
             chinese: root.chinese-ui;
-            files(id) => { root.send-controller-file(id); }
+            refresh-device => { root.refresh-device(); }
+            rename-device(id, name) => {
+                root.alias-remote-id = id; root.alias-input = name; root.alias-open = true;
+            }
+            delete-device(id) => {
+                root.delete-remote-id = id; root.delete-from-gallery = false; root.delete-open = true;
+            }
+            files(id) => { root.device-files(id); }
             connect(id) => { root.recent-connect(id); }
             page: root.page; side-width: root.sidebar-width;
             navigate(destination) => { root.navigate(destination); }
@@ -3897,7 +3971,7 @@ export component MainWindow inherits Window {
                         clicked => { root.open-download(); root.about-open = false; root.update-open = true; }
                         about-update-button-metrics := Text { visible: false; text: root.update-action-text; font-size: 12px; }
                     }
-                    SettingsButton {
+                    if !root.title-update-menu: SettingsButton {
                         width: max(116px, check-button-metrics.preferred-width + 24px);
                         text: UiStrings.check-for-updates;
                         enabled: root.update-check-status != UpdateCheckStatus.checking;
