@@ -558,7 +558,7 @@ export component MainWindow inherits Window {
     in property <bool> wayland-titlebar: false;
     in property <bool> window-active: true;
     private property <length> titlebar-height:
-        root.custom-titlebar && !root.gallery-fullscreen ? (root.workspace ? 48px : root.wayland-titlebar ? 32px : 31px) : 0px;
+        (root.custom-titlebar || root.workspace) && !root.gallery-fullscreen ? (root.workspace ? 48px : root.wayland-titlebar ? 32px : 31px) : 0px;
     out property <length> minimum-window-width: root.deskx && !root.gallery-mode ? 760px : 640px;
     out property <length> minimum-window-height:
         (root.gallery-mode ? 448px : 472px) + root.titlebar-height;
@@ -1034,7 +1034,7 @@ export component MainWindow inherits Window {
         && root.offline-warning == "" && root.lan-access-warning == "";
     out property <bool> can-show-release-welcome: !root.release-welcome-open
         && root.main-unobstructed;
-    private property <bool> title-update-menu: root.workspace && root.custom-titlebar;
+    private property <bool> title-update-menu: root.workspace;
     // On windows without the title-bar update button, follow the first available update. Dismissing the dialog replaces this
     // binding, so background checks do not reopen it during this launch.
     in-out property <bool> update-open: !root.title-update-menu && root.update-available;
@@ -1312,7 +1312,7 @@ export component MainWindow inherits Window {
             }
         }
 
-    if root.custom-titlebar && !root.wayland-titlebar && !root.gallery-fullscreen: Rectangle {
+    if (root.custom-titlebar || root.workspace) && !root.wayland-titlebar && !root.gallery-fullscreen: Rectangle {
         x: 0px;
         y: 0px;
         width: root.width;
@@ -1339,7 +1339,7 @@ export component MainWindow inherits Window {
             vertical-alignment: center;
             overflow: elide;
         }
-        title-drag := TouchArea {
+        if root.custom-titlebar: title-drag := TouchArea {
             x: 0px;
             width: parent.width - (root.title-update-menu ? (root.update-available ? 156px : 120px) : root.deskx ? 76px : 92px);
             property <int> phase: self.pressed ? 1 : 0;
@@ -1349,54 +1349,9 @@ export component MainWindow inherits Window {
             }
             moved => { if (self.pressed) { root.main-title-drag(2, self.mouse-x, self.mouse-y); } }
         }
-        if root.deskx: HorizontalLayout {
+        if root.deskx && root.custom-titlebar: HorizontalLayout {
             x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2;
             width: self.preferred-width; height: 28px; spacing: 8px;
-            if root.title-update-menu && root.update-available: DeskCaptionButton {
-                icon: @image-url("../assets/window/update.svg");
-                accessible-label: UiStrings.update-available + " " + root.latest-version;
-                clicked => {
-                    if root.update-install-busy { root.update-open = true; }
-                    else { root.open-download(); }
-                }
-            }
-            if root.title-update-menu: DeskCaptionButton {
-                icon: @image-url("icons/menu.svg");
-                accessible-label: root.chinese-ui ? "更多" : "More";
-                clicked => { update-menu.show(); }
-                update-menu := PopupWindow {
-                    close-policy: close-on-click-outside;
-                    x: parent.width - self.width; y: parent.height + 4px;
-                    width: 202px; height: menu-content.preferred-height + 8px;
-                    Rectangle {
-                        background: DeskTheme.canvas; border-radius: 8px;
-                        border-width: 1px; border-color: DeskTheme.line;
-                        menu-content := VerticalLayout {
-                            x: 5px; y: 4px; width: parent.width - 10px;
-                            CaptionMenuRow {
-                                label: FeedbackStrings.title; mark: "\u{f059}";
-                                clicked => { update-menu.close(); root.feedback-open = true; }
-                            }
-                            CaptionMenuRow {
-                                label: UiStrings.about; mark: "\u{f05a}";
-                                clicked => { update-menu.close(); root.about-open = true; }
-                            }
-                            Rectangle { height: 1px; background: DeskTheme.line; }
-                            CaptionMenuRow {
-                                label: UiStrings.check-for-updates; mark: FontAwesomeIcons.circle-arrow-up;
-                                enabled: root.update-check-status != UpdateCheckStatus.checking && !root.update-install-busy;
-                                clicked => { root.check-for-updates(); }
-                            }
-                            if root.update-status-text != "": Text {
-                                text: root.update-status-text; color: DeskTheme.muted; font-size: 12px;
-                                wrap: word-wrap; horizontal-alignment: center;
-                            }
-                        }
-                    }
-                }
-                changed has-update => { if self.has-update { update-menu.close(); } }
-                property <bool> has-update: root.update-check-status == UpdateCheckStatus.available;
-            }
             DeskCaptionButton {
                 icon: @image-url("../assets/window/minimize.svg");
                 accessible-label: UiStrings.window-minimize;
@@ -4379,6 +4334,56 @@ export component MainWindow inherits Window {
         z: 250;
     }
 
+    if root.title-update-menu && !root.gallery-fullscreen: HorizontalLayout {
+        width: self.preferred-width; height: 28px; spacing: 8px; z: 101;
+        x: parent.width - self.width - (root.wayland-titlebar ? 86px : root.custom-titlebar ? 84px : 12px);
+        y: (root.titlebar-height - self.height) / 2;
+        if root.update-available: DeskCaptionButton {
+            icon: @image-url("../assets/window/update.svg");
+            accessible-label: UiStrings.update-available + " " + root.latest-version;
+            clicked => {
+                if root.update-install-busy { root.update-open = true; }
+                else { root.open-download(); }
+            }
+        }
+        DeskCaptionButton {
+            icon: @image-url("icons/menu.svg");
+            accessible-label: root.chinese-ui ? "更多" : "More";
+            clicked => { update-menu.show(); }
+            update-menu := PopupWindow {
+                close-policy: close-on-click-outside;
+                x: parent.width - self.width; y: parent.height + 4px;
+                width: 202px; height: menu-content.preferred-height + 8px;
+                Rectangle {
+                    background: DeskTheme.canvas; border-radius: 8px;
+                    border-width: 1px; border-color: DeskTheme.line;
+                    menu-content := VerticalLayout {
+                        x: 5px; y: 4px; width: parent.width - 10px;
+                        CaptionMenuRow {
+                            label: FeedbackStrings.title; mark: "\u{f059}";
+                            clicked => { update-menu.close(); root.feedback-open = true; }
+                        }
+                        CaptionMenuRow {
+                            label: UiStrings.about; mark: "\u{f05a}";
+                            clicked => { update-menu.close(); root.about-open = true; }
+                        }
+                        Rectangle { height: 1px; background: DeskTheme.line; }
+                        CaptionMenuRow {
+                            label: UiStrings.check-for-updates; mark: FontAwesomeIcons.circle-arrow-up;
+                            enabled: root.update-check-status != UpdateCheckStatus.checking && !root.update-install-busy;
+                            clicked => { root.check-for-updates(); }
+                        }
+                        if root.update-status-text != "": Text {
+                            text: root.update-status-text; color: DeskTheme.muted; font-size: 12px;
+                            wrap: word-wrap; horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+            changed has-update => { if self.has-update { update-menu.close(); } }
+            property <bool> has-update: root.update-check-status == UpdateCheckStatus.available;
+        }
+    }
     if root.custom-titlebar && !root.deskx: FlatSurface {
         x: 0px;
         y: 0px;

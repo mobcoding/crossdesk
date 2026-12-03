@@ -1627,11 +1627,17 @@ void GuiApplication::InitializeUi() {
   DWORD appearance = 0, size = sizeof(appearance);
   if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\DeskX", L"Appearance", RRF_RT_REG_DWORD,
                    nullptr, &appearance, &size) != ERROR_SUCCESS || appearance > 2) appearance = 0;
+  ui_->main->set_custom_titlebar(true);
+#else
+  int appearance = 0;
+  if (!(std::ifstream(std::filesystem::path(cache_path_) / "appearance") >> appearance) ||
+      appearance < 0 || appearance > 2) appearance = 0;
+#endif
+#if !defined(__OHOS__)
   for (const auto& window : {ui_->main, ui_->wall}) {
     window->set_deskx(true);
     window->set_theme_mode(static_cast<int>(appearance));
   }
-  ui_->main->set_custom_titlebar(true);
 #endif
   ui_->main->set_release_note_blocks(ui_->release_note_blocks_model);
   RegisterFontAwesome(ui_->main->window());
@@ -2343,17 +2349,22 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   BindTrustedDeviceCallbacks(gallery_window);
   main->on_save_settings([this, main] {
     if (!SaveSettingsFromUi(main->get_gallery_mode())) return false;
+    const int mode = main->get_theme_draft();
+    if (mode != main->get_theme_mode()) {
 #ifdef _WIN32
-    const DWORD mode = static_cast<DWORD>(main->get_theme_draft());
-    if (mode != static_cast<DWORD>(main->get_theme_mode())) {
-      if (RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\DeskX", L"Appearance", REG_DWORD,
-                          &mode, sizeof(mode)) != ERROR_SUCCESS) {
+      const DWORD value = static_cast<DWORD>(mode);
+      const bool saved = RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\DeskX", L"Appearance", REG_DWORD,
+                                         &value, sizeof(value)) == ERROR_SUCCESS;
+#else
+      const bool saved = gallery::WriteAtomically(std::filesystem::path(cache_path_) / "appearance",
+                                                  std::to_string(mode));
+#endif
+      if (!saved) {
         main->set_settings_save_error("Could not save DeskX appearance");
         return false;
       }
       for (const auto& window : {ui_->main, ui_->wall}) window->set_theme_mode(mode);
     }
-#endif
     return true;
   });
   main->on_cancel_settings([this, main] {
@@ -3091,7 +3102,7 @@ void GuiApplication::Tick() {
         ui_->main_activation_attempts = 0;
     } else {
       if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
-      if (X11ActivateWindow(ui_->x11_focus_display, "CrossDesk"))
+      if (X11ActivateWindow(ui_->x11_focus_display, std::string(ui_->main->get_window_title())))
         ui_->main_activation_attempts = 0;
     }
     if (ui_->main_activation_attempts == 0) ui_->main_activation_token.clear();
@@ -4212,10 +4223,10 @@ void GuiApplication::SyncXWaylandWindowActivation() {
   const auto pid = active_window ? X11GetWindowProcessId(display, active_window) : std::nullopt;
   const auto title = active_window && (!pid || *pid == static_cast<unsigned long>(getpid()))
                          ? X11WindowTitle(display, active_window) : std::string{};
-  ui_->main->set_window_active(title == "CrossDesk");
+  ui_->main->set_window_active(title == std::string(ui_->main->get_window_title()));
   const bool wall_active = title == std::string(ui_->wall->get_window_title());
   ui_->wall->set_window_active(wall_active);
-  if (!wall_active && !ui_->gallery_control_id.empty()) ReleaseControl();
+  if (!ui_->GalleryHost()->get_window_active() && !ui_->gallery_control_id.empty()) ReleaseControl();
   for (auto& [_, view] : ui_->streams) {
     const bool active = view.Visible() && title == std::string(view.window->get_session_title());
     view.window->set_window_active(active);
@@ -4276,7 +4287,7 @@ void GuiApplication::SyncStreamKeyboardFocus() {
 #endif
   if (!ui_->gallery_control_id.empty()) {
 #if defined(__APPLE__)
-    if (!IsGalleryWindowActive()) ReleaseControl();
+    if (!IsStreamWindowActive(ui_->GalleryHost()->window().appkit_view())) ReleaseControl();
 #elif defined(_WIN32)
     if (GetForegroundWindow() != ui_->GalleryHost()->window().win32_hwnd()) ReleaseControl();
 #elif defined(__OHOS__)
@@ -7085,7 +7096,7 @@ void GuiApplication::SyncGallery() {
   auto& transition = ui_->gallery_transition;
   if (!visible) transition.Cancel();
 #if defined(__APPLE__)
-  const bool fullscreen = IsGalleryWindowFullscreen();
+  const bool fullscreen = ui_->main->get_deskx() ? window.is_fullscreen() : IsGalleryWindowFullscreen();
 #else
   const bool fullscreen = window.is_fullscreen();
 #endif

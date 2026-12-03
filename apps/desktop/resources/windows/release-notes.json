@@ -1,38 +1,38 @@
 {
   "zh-CN": [
-    "首次启动或升级后打开 DeskX 时，更新窗口会显示当前 DeskX 版本的发行说明。"
+    "支持从在线设备详情直接打开文件传输窗口。设备菜单新增刷新、重命名和删除操作。"
   ],
   "en-US": [
-    "When you open DeskX for the first time or after an upgrade, the release notes window shows what changed in your installed version of DeskX."
+    "Open file transfers directly from online devices. Refresh, rename or remove devices from the device menu."
   ],
   "zh-Hant": [
-    "首次啟動或升級後開啟 DeskX 時，更新視窗會顯示目前 DeskX 版本的發行說明。"
+    "支援從線上裝置直接開啟檔案傳輸視窗。裝置選單新增重新整理、重新命名和刪除操作。"
   ],
   "ru-RU": [
-    "При первом запуске DeskX и после обновления окно с описанием изменений показывает заметки к установленной версии DeskX."
+    "Открывайте передачу файлов прямо из карточки устройства в сети. В меню можно обновить сведения, переименовать или удалить устройство."
   ],
   "ja": [
-    "DeskX の初回起動時と更新後の初回起動時に、インストールされている DeskX のリリースノートが表示されます。"
+    "オンラインの端末から直接ファイル転送を開けます。端末メニューで更新、名前変更、削除ができます。"
   ],
   "ko": [
-    "DeskX를 처음 실행하거나 업데이트 후 처음 열면 설치된 DeskX 버전의 릴리스 노트가 표시됩니다."
+    "온라인 기기에서 바로 파일 전송을 열 수 있습니다. 기기 메뉴에서 새로 고침, 이름 변경, 삭제를 할 수 있습니다."
   ],
   "de": [
-    "Beim ersten Start von DeskX und nach einem Update erscheinen die Versionshinweise zur installierten DeskX-Version."
+    "Öffnen Sie die Dateiübertragung direkt für ein verbundenes oder online verfügbares Gerät. Im Gerätemenü können Sie Geräte aktualisieren, umbenennen oder entfernen."
   ],
   "fr": [
-    "Au premier lancement de DeskX et après une mise à jour, la fenêtre affiche les notes de la version installée de DeskX."
+    "Ouvrez le transfert de fichiers depuis un appareil en ligne. Le menu permet d’actualiser, de renommer ou de supprimer cet appareil."
   ],
   "es": [
-    "Al abrir DeskX por primera vez o después de una actualización, se muestran las notas de la versión instalada de DeskX."
+    "Abra la transferencia de archivos desde un dispositivo en línea. El menú permite actualizar, renombrar o eliminar el dispositivo."
   ],
   "pt-BR": [
-    "Ao abrir o DeskX pela primeira vez ou após uma atualização, você verá as notas da versão instalada do DeskX."
+    "Abra a transferência de arquivos diretamente de um dispositivo online. Use o menu para atualizar, renomear ou remover o dispositivo."
   ],
   "tr": [
-    "DeskX ilk kez açıldığında veya güncellemeden sonra başlatıldığında yüklü DeskX sürümünün sürüm notları gösterilir."
+    "Çevrimiçi cihazdan doğrudan dosya aktarımını açın. Cihaz menüsünden yenileyebilir, yeniden adlandırabilir veya kaldırabilirsiniz."
   ],
   "he": [
-    "בפתיחה הראשונה של DeskX או לאחר עדכון, יוצגו הערות הגרסה המותקנת של DeskX."
+    "ניתן לפתוח העברת קבצים ישירות ממכשיר מקוון. בתפריט המכשיר ניתן לרענן, לשנות שם או להסיר את המכשיר."
   ]
 }
