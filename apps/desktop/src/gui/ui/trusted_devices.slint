@@ -51,7 +51,7 @@ component DeviceRow inherits FlatSurface {
     private property <bool> fingerprint-open: false;
     callback action;
     height: content.preferred-height;
-    background: white; outline-color: UiSurface.edge;
+    background: WorkbenchStyle.surface; outline-color: UiSurface.edge;
     border-radius: UiRadius.control;
     content := VerticalLayout {
         width: parent.width; height: self.preferred-height;
@@ -106,6 +106,7 @@ component DeviceRow inherits FlatSurface {
 }
 
 export component TrustedDevicesDialog inherits Rectangle {
+    in property <bool> embedded;
     in property <[TrustedDeviceEntry]> devices;
     in property <[TrustedDeviceEntry]> candidates;
     in property <string> local-fingerprint;
@@ -130,10 +131,12 @@ export component TrustedDevicesDialog inherits Rectangle {
         // Reserve the full 14px Fluent scrollbar plus an 8px content gap.
         private property <length> scrollbar-gutter: 22px;
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        width: min(540px, parent.width - 32px);
-        height: min(400px, parent.height - 32px);
-        min-width: 0px; max-width: parent.width - 32px;
-        min-height: 0px; max-height: parent.height - 32px;
+        width: root.embedded ? parent.width : min(540px, parent.width - 32px);
+        height: root.embedded ? parent.height : min(400px, parent.height - 32px);
+        outline-enabled: !root.embedded;
+        border-radius: root.embedded ? 0px : UiRadius.surface;
+        min-width: 0px; max-width: root.embedded ? parent.width : parent.width - 32px;
+        min-height: 0px; max-height: root.embedded ? parent.height : parent.height - 32px;
         title: TrustStrings.title; close-label: TrustStrings.close;
         close => { root.close(); }
         ScrollView {
@@ -199,7 +202,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                         }
                     }
                     if root.devices.length == 0: FlatSurface {
-                        height: 48px; background: white;
+                        height: 48px; background: WorkbenchStyle.surface;
                         outline-color: UiSurface.edge; border-radius: UiRadius.control;
                         Text {
                             x: 14px; width: parent.width - 28px; height: parent.height;
@@ -221,7 +224,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                     }
                 }
                 FlatSurface {
-                    height: sharing-content.preferred-height; background: white;
+                    height: sharing-content.preferred-height; background: WorkbenchStyle.surface;
                     outline-color: UiSurface.edge; border-radius: UiRadius.control;
                     sharing-content := VerticalLayout {
                         width: parent.width; height: self.preferred-height; padding: 14px; spacing: 8px;

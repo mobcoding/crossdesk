@@ -1,0 +1,21 @@
+import { DeskTheme } from "desk_theme.slint";
+
+export component DeskCaptionButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> close-button;
+    callback clicked();
+    width: 28px; height: 28px;
+    border-radius: self.height / 2;
+    background: touch.pressed ? (root.close-button ? #c42626 : DeskTheme.selected)
+        : touch.has-hover ? (root.close-button ? #ff0000 : DeskTheme.line) : transparent;
+    accessible-role: button;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 16px; height: 16px;
+        source: root.icon;
+        colorize: root.close-button && (touch.has-hover || touch.pressed) ? white : DeskTheme.muted;
+        accessible-role: none;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}

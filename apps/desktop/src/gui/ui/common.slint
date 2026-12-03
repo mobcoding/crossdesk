@@ -91,13 +91,13 @@ export global ButtonStyle {
 // ImGui loads a 32px font atlas and applies per-window font scales. These
 // logical sizes reproduce those visual tiers on Slint's HiDPI renderer.
 export global ImGuiFontStyle {
-    out property <length> base: 12px;
-    out property <length> section-title: 18px;
-    out property <length> panel-label: 17px;
-    out property <length> field-value: 22px;
-    out property <length> prominent: 16px;
-    out property <length> body: 11px;
-    out property <length> small: 10px;
+    out property <length> base: DeskTheme.enabled ? 14px : 12px;
+    out property <length> section-title: DeskTheme.enabled ? 20px : 18px;
+    out property <length> panel-label: DeskTheme.enabled ? 19px : 17px;
+    out property <length> field-value: DeskTheme.enabled ? 24px : 22px;
+    out property <length> prominent: DeskTheme.enabled ? 18px : 16px;
+    out property <length> body: DeskTheme.enabled ? 13px : 11px;
+    out property <length> small: DeskTheme.enabled ? 12px : 10px;
 }
 
 // Font Awesome 6 Free Solid glyphs used by the legacy ImGui client. The font
@@ -258,6 +258,7 @@ export component CompactComboBox inherits FlatSurface {
     in property <bool> enabled: true;
     in property <bool> subtle: false;
     in property <bool> show-arrow: true;
+    in property <color> idle-fill: ButtonStyle.surface;
     in property <color> normal-outline-color: ButtonStyle.border;
     in property <color> hover-outline-color: ButtonStyle.hover-border;
     property <bool> popup-animation-enabled: false;
@@ -285,7 +286,7 @@ export component CompactComboBox inherits FlatSurface {
     height: 24px;
     background: !root.enabled ? ControlStyle.disabled
         : combo-touch.pressed ? ButtonStyle.pressed
-        : combo-popup.is-open || combo-touch.has-hover ? ButtonStyle.hover : ButtonStyle.surface;
+        : combo-popup.is-open || combo-touch.has-hover ? ButtonStyle.hover : root.idle-fill;
     outline-focused: root.enabled && combo-popup.is-open;
     outline-color: !root.enabled ? ButtonStyle.disabled-border
         : combo-popup.is-open ? UiSurface.focus
@@ -305,7 +306,7 @@ export component CompactComboBox inherits FlatSurface {
         height: parent.height;
         text: root.model[root.current-index];
         color: root.enabled ? DeskTheme.text : #8b8f95;
-        font-size: root.subtle ? 12px : ImGuiFontStyle.body;
+        font-size: root.subtle ? ImGuiFontStyle.base : ImGuiFontStyle.body;
         overflow: elide;
         vertical-alignment: center;
         accessible-role: none;
@@ -362,6 +363,7 @@ export component CompactComboBox inherits FlatSurface {
             height: parent.height * root.popup-progress;
             opacity: root.popup-progress;
             background: DeskTheme.dark ? DeskTheme.side : white;
+            outline-enabled: root.outline-enabled;
             outline-color: root.normal-outline-color;
             border-radius: UiRadius.menu;
             clip: true;
@@ -383,7 +385,7 @@ export component CompactComboBox inherits FlatSurface {
                         x: 6px; width: parent.width - 28px; height: parent.height; text: choice;
                         color: index == root.current-index ? (DeskTheme.dark ? DeskTheme.blue : ControlStyle.selected-text) : DeskTheme.text;
                         font-weight: index == root.current-index ? 600 : 400;
-                        font-size: root.subtle ? 12px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
+                        font-size: root.subtle ? ImGuiFontStyle.base : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
                     }
                     if index == root.current-index: Text {
                         x: parent.width - 20px; width: 14px; height: parent.height;
@@ -413,7 +415,8 @@ export component CompactComboBox inherits FlatSurface {
                 height: parent.height;
                 background: transparent;
                 clip: true;
-                outline-color: root.normal-outline-color;
+                outline-enabled: root.outline-enabled;
+            outline-color: root.normal-outline-color;
                 border-radius: UiRadius.menu;
                 z: 2;
             }
@@ -574,19 +577,20 @@ export component ToggleSwitch inherits Rectangle {
     callback clicked();
     callback toggled(bool);
 
-    width: 36px;
-    height: 20px;
-    background: !root.enabled ? #d0d5dd : root.checked ? #2463c7 : #98a2b3;
+    width: 40px; height: 20px;
     border-radius: self.height / 2;
-
+    border-width: root.checked ? 0px : 1px;
+    border-color: DeskTheme.dark ? #8996a8 : #8a929e;
+    background: root.checked ? #417cff : (DeskTheme.dark ? #303844 : #f7f8fa);
+    opacity: root.enabled ? 1 : 0.48;
+    animate background { duration: 120ms; }
     Rectangle {
-        x: root.checked ? parent.width - self.width - 3px : 3px;
-        y: 3px;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
-        background: DeskTheme.dark ? DeskTheme.side : white;
-        animate x { duration: 100ms; easing: ease-in-out; }
+        width: 14px; height: self.width;
+        y: (parent.height - self.height) / 2;
+        x: root.checked ? parent.width - self.width - self.y : self.y;
+        border-radius: self.height / 2;
+        background: root.checked ? white : (DeskTheme.dark ? #bac4d1 : #626b77);
+        animate x { duration: 120ms; easing: ease-in-out; }
     }
 
     TouchArea {

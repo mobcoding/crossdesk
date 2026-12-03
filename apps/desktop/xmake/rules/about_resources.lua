@@ -111,8 +111,11 @@ rule("crossdesk.about_resources")
             if b.id == "crossdesk" then return false end
             return a.name:lower() < b.name:lower()
         end)
+        local release_notes = target:is_plat("windows")
+            and "apps/desktop/resources/windows/release-notes.json"
+            or "apps/desktop/resources/release-notes.json"
         local data = json.encode({components = components, revision = revision:sub(1, 12),
-            releaseNotes = json.decode(read("apps/desktop/resources/release-notes.json")),
+            releaseNotes = json.decode(read(release_notes)),
             sourceURL = source,
             buildURL = repository .. "/blob/" .. (revision ~= "" and revision or "main") .. "/docs/BUILD_EN.md"},
             {pure = true, orderkeys = true})

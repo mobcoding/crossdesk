@@ -1,0 +1,38 @@
+{
+  "zh-CN": [
+    "首次启动或升级后打开 DeskX 时，更新窗口会显示当前 DeskX 版本的发行说明。"
+  ],
+  "en-US": [
+    "When you open DeskX for the first time or after an upgrade, the release notes window shows what changed in your installed version of DeskX."
+  ],
+  "zh-Hant": [
+    "首次啟動或升級後開啟 DeskX 時，更新視窗會顯示目前 DeskX 版本的發行說明。"
+  ],
+  "ru-RU": [
+    "При первом запуске DeskX и после обновления окно с описанием изменений показывает заметки к установленной версии DeskX."
+  ],
+  "ja": [
+    "DeskX の初回起動時と更新後の初回起動時に、インストールされている DeskX のリリースノートが表示されます。"
+  ],
+  "ko": [
+    "DeskX를 처음 실행하거나 업데이트 후 처음 열면 설치된 DeskX 버전의 릴리스 노트가 표시됩니다."
+  ],
+  "de": [
+    "Beim ersten Start von DeskX und nach einem Update erscheinen die Versionshinweise zur installierten DeskX-Version."
+  ],
+  "fr": [
+    "Au premier lancement de DeskX et après une mise à jour, la fenêtre affiche les notes de la version installée de DeskX."
+  ],
+  "es": [
+    "Al abrir DeskX por primera vez o después de una actualización, se muestran las notas de la versión instalada de DeskX."
+  ],
+  "pt-BR": [
+    "Ao abrir o DeskX pela primeira vez ou após uma atualização, você verá as notas da versão instalada do DeskX."
+  ],
+  "tr": [
+    "DeskX ilk kez açıldığında veya güncellemeden sonra başlatıldığında yüklü DeskX sürümünün sürüm notları gösterilir."
+  ],
+  "he": [
+    "בפתיחה הראשונה של DeskX או לאחר עדכון, יוצגו הערות הגרסה המותקנת של DeskX."
+  ]
+}

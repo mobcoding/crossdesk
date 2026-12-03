@@ -67,6 +67,8 @@
 #include "runtime/privacy_control_state.h"
 #if _WIN32
 #include <windows.h>
+#include <commctrl.h>
+#include <dwmapi.h>
 
 #include "platform/windows/gui/folder_dialog.h"
 #include "platform/windows/gui/slint_backend.h"
@@ -814,6 +816,54 @@ bool CanUseGlobalPointerPosition() {
 #endif
 }
 
+#if defined(_WIN32)
+void UpdateMainWindowCorners(HWND window) {
+  RECT bounds{};
+  if (IsIconic(window) || !GetWindowRect(window, &bounds)) return;
+  const int width = bounds.right - bounds.left;
+  const int height = bounds.bottom - bounds.top;
+  if (width <= 0 || height <= 0) return;
+  const UINT dpi = GetDpiForWindow(window);
+  const int radius = MulDiv(8, dpi ? dpi : 96, 96);
+  HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1,
+                                   2 * radius, 2 * radius);
+  // Windows takes ownership of the region on success.
+  if (region && !SetWindowRgn(window, region, TRUE)) DeleteObject(region);
+}
+
+LRESULT CALLBACK MainWindowCornerProc(HWND window, UINT message, WPARAM wparam,
+                                      LPARAM lparam, UINT_PTR id, DWORD_PTR use_region) {
+  if (message == WM_NCDESTROY) RemoveWindowSubclass(window, MainWindowCornerProc, id);
+  const LRESULT result = DefSubclassProc(window, message, wparam, lparam);
+  if (use_region && ((message == WM_SIZE && wparam != SIZE_MINIMIZED) ||
+                     message == WM_DPICHANGED)) {
+    UpdateMainWindowCorners(window);
+  }
+  return result;
+}
+
+void ConfigureMainWindowChrome(HWND window) {
+  if (!window) return;
+  const auto style = GetWindowLongPtrW(window, GWL_STYLE);
+  if (style & WS_MAXIMIZEBOX) {
+    SetWindowLongPtrW(window, GWL_STYLE, style & ~WS_MAXIMIZEBOX);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  }
+  DWORD_PTR unused = 0;
+  if (!GetWindowSubclass(window, MainWindowCornerProc, 1, &unused)) {
+    // DWM can smooth the contour only when the window has no explicit region.
+    const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
+    const bool use_region = FAILED(DwmSetWindowAttribute(
+        window, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners)));
+    if (SetWindowSubclass(window, MainWindowCornerProc, 1, use_region) && use_region) {
+      UpdateMainWindowCorners(window);
+    }
+  }
+  ConfigureWindowsWindowIcons(window);
+}
+#endif
+
 // Place the native cursor in the stream's client area so Slint hit-tests its
 // ordinary controls at the same position as the scaled video cursor.
 bool PlaceStreamControlPointer(const slint::Window& window, float x, float y) {
@@ -1175,6 +1225,7 @@ struct GuiApplication::SlintUi {
   // native window independent. Only the wall instance ever uses gallery mode.
   slint::ComponentHandle<ui::MainWindow> main = ui::MainWindow::create();
   slint::ComponentHandle<ui::MainWindow> wall = ui::MainWindow::create();
+  auto& GalleryHost() { return main->get_deskx() ? main : wall; }
   auto& Window(bool gallery) { return gallery ? wall : main; }
   std::shared_ptr<slint::VectorModel<ui::ReleaseNoteBlock>>
       release_note_blocks_model =
@@ -1183,6 +1234,8 @@ struct GuiApplication::SlintUi {
   bool releasing_input = false;
   bool gallery_previous_mouse_control = false;
   std::shared_ptr<slint::VectorModel<ui::RecentConnection>> recent_model =
+      std::make_shared<slint::VectorModel<ui::RecentConnection>>();
+  std::shared_ptr<slint::VectorModel<ui::RecentConnection>> sidebar_devices =
       std::make_shared<slint::VectorModel<ui::RecentConnection>>();
   struct TransferNotification {
     std::optional<slint::ComponentHandle<ui::FileTransferNotification>> window;
@@ -1583,10 +1636,11 @@ void GuiApplication::InitializeUi() {
   ui_->main->set_release_note_blocks(ui_->release_note_blocks_model);
   RegisterFontAwesome(ui_->main->window());
   ui_->main->set_recent_connections(ui_->recent_model);
+  ui_->main->set_sidebar_devices(ui_->sidebar_devices);
   LoadHistoryWorkspace();
-  ui_->wall->set_gallery_tiles(ui_->gallery_model);
-  ui_->wall->set_gallery_selected_devices(ui_->gallery_selected_model);
-  ui_->wall->set_gallery_network_devices(ui_->gallery_network_model);
+  ui_->GalleryHost()->set_gallery_tiles(ui_->gallery_model);
+  ui_->GalleryHost()->set_gallery_selected_devices(ui_->gallery_selected_model);
+  ui_->GalleryHost()->set_gallery_network_devices(ui_->gallery_network_model);
   ui_->wall->set_gallery_mode(true);
   ui_->wall->set_custom_titlebar(ui_->main->get_custom_titlebar());
   ui_->wall->set_wayland_titlebar(ui_->main->get_wayland_titlebar());
@@ -1638,10 +1692,10 @@ void GuiApplication::InitializeUi() {
       const float tile_width = saved.value("tile_width", 216.0f);
       if (std::isfinite(tile_width))
         // The rendered grid constrains the restored width to available space.
-        ui_->wall->set_gallery_tile_width(std::max(tile_width, 184.0f));
+        ui_->GalleryHost()->set_gallery_tile_width(std::max(tile_width, 184.0f));
       const float focus_rail_height = saved.value("focus_rail_height", 70.875f);
       if (std::isfinite(focus_rail_height))
-        ui_->wall->set_gallery_focus_rail_height(std::max(focus_rail_height, 54.0f));
+        ui_->GalleryHost()->set_gallery_focus_rail_height(std::max(focus_rail_height, 54.0f));
       ui_->connection_window.BeginRestore();
     }
   } catch (...) {
@@ -1678,7 +1732,7 @@ void GuiApplication::PresentInitialMainWindow() {
   ui_->login_launch_tray.Cancel();
   ui_->main->show();
 #if _WIN32
-  ConfigureWindowsWindowIcons(ui_->main->window().win32_hwnd());
+  ConfigureMainWindowChrome(ui_->main->window().win32_hwnd());
 #elif defined(__APPLE__)
   ConfigureMainWindowChrome(ui_->main->window().appkit_view());
   PrepareNativeFileDialog();
@@ -1697,7 +1751,7 @@ void GuiApplication::ShowMainWindow(const std::string& activation_token) {
   ui_->main->window().set_minimized(false);
 #if _WIN32
   const HWND window = ui_->main->window().win32_hwnd();
-  ConfigureWindowsWindowIcons(window);
+  ConfigureMainWindowChrome(window);
   ShowWindow(window, IsIconic(window) ? SW_RESTORE : SW_SHOW);
   SetForegroundWindow(window);
 #endif
@@ -1894,7 +1948,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       });
   main->on_gallery_swap([this, main](slint::SharedString source,
                                      slint::SharedString target) {
-    if (!main->get_gallery_mode()) return true;
+    if (!main->get_gallery_visible()) return true;
     auto updated = ui_->gallery;
     if (!updated.SwapPositions(std::string(source), std::string(target),
                                ui_->gallery_ids))
@@ -2003,7 +2057,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
                  main->get_gallery_mode() ? ui_->gallery_drag : ui_->main_drag);
     }
   });
-  main->on_maximize_main([main] { main->window().set_maximized(!main->window().is_maximized()); });
   main->on_minimize_main_window([this, main] {
     if (ui_) {
       main->window().set_minimized(true);
@@ -2177,7 +2230,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
                               slint::SharedString password, bool remember) {
     try {
       ConnectLan(std::string(address), lan::ParsePort(std::string(port)),
-                 std::string(password), remember, main->get_gallery_mode());
+                 std::string(password), remember, main->get_gallery_visible());
       if (lan_connecting_) main->set_lan_key_change("");
     } catch (const std::exception& error) {
       lan_error_ = error.what();
@@ -3708,7 +3761,7 @@ void GuiApplication::SyncMainWindow() {
   }
   SyncAnnouncements();
 #if _WIN32
-  ConfigureWindowsWindowIcons(ui_->main->window().win32_hwnd());
+  ConfigureMainWindowChrome(ui_->main->window().win32_hwnd());
 #endif
 #if defined(__APPLE__)
   if (ui_->main_native_titlebar_attempts > 0) {
@@ -3855,8 +3908,8 @@ void GuiApplication::SyncMainWindow() {
   };
   const auto preview_size = ui_->recent_preview_resolution.Update(
       gallery::PreviewResolution::Viewport(
-          ui_->main->get_recent_preview_width(),
-          ui_->main->get_recent_preview_height(),
+          std::max(ui_->main->get_recent_preview_width(), ui_->main->get_snapshot_width()),
+          std::max(ui_->main->get_recent_preview_height(), ui_->main->get_snapshot_width() / 2.5f),
           ui_->main->window().scale_factor()),
       gallery::PreviewResolutionDebouncer::Clock::now());
   const bool save_previews = config_center_->IsSaveRemotePreviews();
@@ -3893,10 +3946,6 @@ void GuiApplication::SyncMainWindow() {
   std::vector<ui::RecentConnection> model;
   model.reserve(recent_connections_.size());
   for (const auto& [_, connection] : recent_connections_) {
-    if (lan_mode != !connection.lan.address.empty()) continue;
-    if (!lan_mode &&
-        !ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter))
-      continue;
     // Slint-generated scalar fields have no defaults. With no image,
     // has_thumbnail must remain false so the remote platform is rendered.
     ui::RecentConnection item{};
@@ -3937,11 +3986,25 @@ void GuiApplication::SyncMainWindow() {
     }
     model.push_back(std::move(item));
   }
-  // LoadThumbnail already orders connections by last update time. Keep that
-  // order within each presence group while placing online devices first.
-  std::stable_partition(
-      model.begin(), model.end(),
-      [](const ui::RecentConnection& connection) { return connection.online; });
+  std::stable_partition(model.begin(), model.end(), [](const auto& device) {
+    return device.online || device.connected;
+  });
+  // Preserve the selected device when presence changes reorder the sidebar.
+  const auto selected = ui_->sidebar_devices->row_data(ui_->main->get_sidebar_selection());
+  int selection = 0;
+  if (selected) {
+    const auto it = std::find_if(model.begin(), model.end(), [&](const auto& item) {
+      return item.remote_id == selected->remote_id;
+    });
+    if (it != model.end()) selection = static_cast<int>(it - model.begin());
+  }
+  ui_->sidebar_devices->set_vector(model);
+  ui_->main->set_sidebar_selection(selection);
+  // Only the quick-connect list follows the connection mode and group filter.
+  model.erase(std::remove_if(model.begin(), model.end(), [&](const auto& item) {
+    return item.lan != lan_mode || (!lan_mode && !ui_->gallery.MatchesGroup(
+        std::string(item.remote_id), ui_->recent_group_filter));
+  }), model.end());
   ui_->recent_model->set_vector(std::move(model));
 }
 
@@ -3966,8 +4029,8 @@ void GuiApplication::SyncConnectionDialog() {
     ui_->connection_password_initialized = false;
   ui_->connection_dialog_gallery = gallery_dialog;
   ui_->connection_dialog_remote_id = props->remote_id_;
-  auto& dialog = ui_->Window(gallery_dialog);
-  auto& other = ui_->Window(!gallery_dialog);
+  auto& dialog = ui_->Window(gallery_dialog && !ui_->main->get_deskx());
+  auto& other = ui_->Window(!gallery_dialog || ui_->main->get_deskx());
   other->set_connection_pending(false);
   other->set_connection_dialog_open(false);
   const MiniRtcConnectionStatus status = props->connection_status_.load();
@@ -4185,7 +4248,7 @@ void GuiApplication::SyncStreamKeyboardFocus() {
 #if defined(__APPLE__)
     if (!IsGalleryWindowActive()) ReleaseControl();
 #elif defined(_WIN32)
-    if (GetForegroundWindow() != ui_->wall->window().win32_hwnd()) ReleaseControl();
+    if (GetForegroundWindow() != ui_->GalleryHost()->window().win32_hwnd()) ReleaseControl();
 #elif defined(__OHOS__)
     if (!IsHarmonyWindowActive(ui_->wall->window())) ReleaseControl();
 #endif
@@ -5514,6 +5577,7 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
       ui_->recent_preview_images.clear();
       ui_->recent_model_signature.clear();
       ui_->recent_model->set_vector({});
+      ui_->sidebar_devices->set_vector({});
       ui_->gallery_previews.clear();
       ui_->gallery_pending_previews.clear();
       ui_->gallery_ids.clear();
@@ -5526,8 +5590,8 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
       ui_->gallery_network_model->set_vector({});
       ui_->gallery_model->set_vector({});
       ui_->gallery_selected_model->set_vector({});
-      ui_->wall->set_gallery_group_index(0);
-      ui_->wall->invoke_reset_gallery_transient();
+      ui_->GalleryHost()->set_gallery_group_index(0);
+      ui_->GalleryHost()->invoke_reset_gallery_transient();
       for (const auto& window : {ui_->main, ui_->wall})
         window->invoke_reset_history_view();
       LoadHistoryWorkspace();
@@ -5705,7 +5769,7 @@ void GuiApplication::DisconnectSession(const std::string& id) {
 
 void GuiApplication::ResetPointerMotion() {
   ui_->pointer_motion = {};
-  ui_->wall->global<ui::RemoteCursor>().invoke_reset();
+  ui_->GalleryHost()->global<ui::RemoteCursor>().invoke_reset();
   if (auto* view = FindStreamView(controlled_remote_id_); view && ui_->gallery_control_id.empty())
     view->window->global<ui::RemoteCursor>().invoke_reset();
 }
@@ -5715,9 +5779,9 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
   const bool gallery = !ui_->gallery_control_id.empty();
   const auto* view = FindStreamView(session.remote_id_);
   if (!gallery && !view) return std::nullopt;
-  const auto width = gallery ? ui_->wall->get_gallery_video_width()
+  const auto width = gallery ? ui_->GalleryHost()->get_gallery_video_width()
                              : view->window->get_video_area_width();
-  const auto height = gallery ? ui_->wall->get_gallery_video_height()
+  const auto height = gallery ? ui_->GalleryHost()->get_gallery_video_height()
                               : view->window->get_video_area_height();
   int video_width, video_height;
   {
@@ -5725,7 +5789,7 @@ std::optional<VideoPoint> GuiApplication::MapRemotePointer(
     video_width = session.video_width_;
     video_height = session.video_height_;
   }
-  const auto& cursor = gallery ? ui_->wall->global<ui::RemoteCursor>()
+  const auto& cursor = gallery ? ui_->GalleryHost()->global<ui::RemoteCursor>()
                                : view->window->global<ui::RemoteCursor>();
   if (!std::isfinite(width) || !std::isfinite(height) ||
       !(width > 0 && height > 0 && x >= 0 && x <= width && y >= 0 && y <= height) ||
@@ -6026,7 +6090,7 @@ bool GuiApplication::OpenUrl(const std::string& url) {
 }
 
 void GuiApplication::SyncAudioPlayback() {
-  const bool wall_open = ui_ && ui_->wall->window().is_visible();
+  const bool wall_open = ui_ && ui_->GalleryHost()->get_gallery_visible() && ui_->GalleryHost()->window().is_visible();
 
   std::lock_guard delivery_lock(audio_delivery_mutex_);
   std::shared_lock lock(remote_sessions_mutex_);
@@ -6073,12 +6137,12 @@ void GuiApplication::ReleaseControl(bool preserve_local_ui) {
   devices_.StopKeyboardCapturer();
   ReleasePressedInput(preserve_local_ui);
   gallery_group_control_id_.clear();
-  ui_->wall->set_gallery_group_controlling(false);
-  ui_->wall->set_gallery_remote_cursor_shape(
+  ui_->GalleryHost()->set_gallery_group_controlling(false);
+  ui_->GalleryHost()->set_gallery_remote_cursor_shape(
       static_cast<int>(RemoteCursorShape::default_cursor));
   if (!ui_->gallery_control_id.empty()) {
     ui_->gallery_control_id.clear();
-    ui_->wall->set_gallery_controlling(false);
+    ui_->GalleryHost()->set_gallery_controlling(false);
   }
   if (auto props = FindRemoteSession(controlled_remote_id_)) {
     ++props->input_generation_;
@@ -6155,7 +6219,7 @@ void GuiApplication::CloseGalleryWindow() {
   // and queue peer teardown without waiting for the transport on the UI thread.
   for (const auto& id : disconnect_ids) DisconnectSession(id);
   need_to_rejoin_ = false;
-  ui_->wall->invoke_reset_gallery_transient();
+  ui_->GalleryHost()->invoke_reset_gallery_transient();
   ui_->wall->set_alias_open(false);
   ui_->wall->set_rename_group_open(false);
   ui_->wall->set_delete_open(false);
@@ -6171,7 +6235,7 @@ void GuiApplication::CloseGalleryWindow() {
   SyncConnectionDialog();
   SyncWindowGeometry(true);
   ui_->gallery_transition.Cancel();
-  ui_->wall->set_gallery_transitioning(false);
+  ui_->GalleryHost()->set_gallery_transitioning(false);
   ui_->window_saved = {};
   SaveGalleryWindowState();
 #if defined(__APPLE__)
@@ -6189,6 +6253,12 @@ void GuiApplication::CloseGalleryWindow() {
 }
 
 void GuiApplication::ToggleGalleryFullscreen() {
+  if (ui_ && ui_->main->get_deskx()) {
+    auto& window = ui_->main->window();
+    ReleaseControl();
+    window.set_fullscreen(!window.is_fullscreen());
+    return;
+  }
   if (!ui_ || !ui_->wall->window().is_visible() ||
       ui_->gallery_transition.Active()) return;
 #if defined(__APPLE__)
@@ -6202,12 +6272,12 @@ void GuiApplication::ToggleGalleryFullscreen() {
   // Fullscreen only changes presentation. End held gestures before blocking
   // input, but retain the controlled session and its keyboard focus.
   if (!ui_->gallery_control_id.empty()) ReleasePressedInput();
-  ui_->wall->set_gallery_transitioning(true);
+  ui_->GalleryHost()->set_gallery_transitioning(true);
   ui_->gallery_synced = {};
 }
 
 void GuiApplication::SaveGalleryWindowState() {
-  if (ui_->wall->get_gallery_resizing() || ui_->connection_window.Restoring() ||
+  if (ui_->GalleryHost()->get_gallery_resizing() || ui_->connection_window.Restoring() ||
       (ui_->wall->window().is_visible() && ui_->gallery_window.Restoring()) ||
       ui_->gallery_transition.Active()) return;
   const auto now = std::chrono::steady_clock::now();
@@ -6217,8 +6287,8 @@ void GuiApplication::SaveGalleryWindowState() {
         : std::max(ui_->wall->window().scale_factor(), 1.0f);
     const float connection_scale = std::max(ui_->main->window().scale_factor(), 1.0f);
     nlohmann::json state{{"version", 2},
-                         {"tile_width", ui_->wall->get_gallery_tile_width()},
-                         {"focus_rail_height", ui_->wall->get_gallery_focus_rail_height()},
+                         {"tile_width", ui_->GalleryHost()->get_gallery_tile_width()},
+                         {"focus_rail_height", ui_->GalleryHost()->get_gallery_focus_rail_height()},
                          {"fullscreen", ui_->gallery_window.wall_fullscreen},
                          {"maximized", ui_->gallery_window.wall_maximized}};
     if (ui_->gallery_window.wall_size) {
@@ -6248,7 +6318,7 @@ bool GuiApplication::AddGalleryDevice(const std::string& input,
                                       const std::string& group,
                                       bool remember_password, bool direct) {
   const auto error = [this](const char* zh) {
-    ui_->wall->set_gallery_notice(UiText(
+    ui_->GalleryHost()->set_gallery_notice(UiText(
         localization::Literal(zh, localization_language_index_).c_str()));
     return false;
   };
@@ -6259,7 +6329,7 @@ bool GuiApplication::AddGalleryDevice(const std::string& input,
     try {
       id = updated.RegisterLanEndpoint(Trim(input));
     } catch (const std::exception& e) {
-      ui_->wall->set_gallery_notice(
+      ui_->GalleryHost()->set_gallery_notice(
           ui_->wall->global<ui::LanStrings>().invoke_error_message(UiText(e.what())));
       return false;
     }
@@ -6308,12 +6378,12 @@ bool GuiApplication::AddGalleryDevice(const std::string& input,
   ui_->batch_operations.push_back(std::move(operation));
   if (!direct) ui_->gallery_requested_auth = id;
   ui_->gallery_focus.clear();
-  ui_->wall->set_gallery_group_index(0);
+  ui_->GalleryHost()->set_gallery_group_index(0);
   const auto ids = ui_->gallery.Ids();
   ui_->gallery.page = (std::find(ids.begin(), ids.end(), id) - ids.begin()) /
                       ui_->gallery.capacity;
   ui_->gallery_synced = {};
-  ui_->wall->set_gallery_notice("");
+  ui_->GalleryHost()->set_gallery_notice("");
   return true;
 }
 
@@ -6330,7 +6400,7 @@ bool GuiApplication::ImportGalleryRecent(const std::string& input_group) {
         try {
           ids.push_back(updated.RegisterLanEndpoint(std::string(device->endpoint)));
         } catch (const std::exception& e) {
-          ui_->wall->set_gallery_notice(
+          ui_->GalleryHost()->set_gallery_notice(
               ui_->wall->global<ui::LanStrings>().invoke_error_message(UiText(e.what())));
           return false;
         }
@@ -6342,13 +6412,13 @@ bool GuiApplication::ImportGalleryRecent(const std::string& input_group) {
   const auto validation = ui_->gallery.ResolveAssignmentGroup(
       group, ReservedGroupNames(localization_language_index_));
   if (const auto* message = GroupNameErrorMessage(validation)) {
-    ui_->wall->set_gallery_notice(
+    ui_->GalleryHost()->set_gallery_notice(
         UiText(localization::Literal(message, localization_language_index_)));
     return false;
   }
   updated.AddMany(ids, group);
   if (!updated.Save(ui_->gallery_path)) {
-    ui_->wall->set_gallery_notice(UiText(
+    ui_->GalleryHost()->set_gallery_notice(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
@@ -6364,16 +6434,16 @@ bool GuiApplication::ImportGalleryRecent(const std::string& input_group) {
   }
   ui_->gallery_focus.clear();
   ui_->gallery.selected.clear();
-  ui_->wall->set_gallery_batch(false);
+  ui_->GalleryHost()->set_gallery_batch(false);
   const int group_index = group.empty() ? 0 :
       int(std::find(ui_->gallery.groups.begin(), ui_->gallery.groups.end(), group) -
           ui_->gallery.groups.begin()) + 1;
-  ui_->wall->set_gallery_group_index(group_index);
+  ui_->GalleryHost()->set_gallery_group_index(group_index);
   const auto visible = ui_->gallery.Ids(group);
   ui_->gallery.page = (std::find(visible.begin(), visible.end(), ids.front()) -
                       visible.begin()) / ui_->gallery.capacity;
   ui_->gallery_synced = {};
-  ui_->wall->set_gallery_notice("");
+  ui_->GalleryHost()->set_gallery_notice("");
   return true;
 }
 
@@ -6442,13 +6512,13 @@ bool GuiApplication::SaveDeviceGroups(const std::string& new_group,
   }
   // Removing an empty group shifts indices. Retain the filter by name instead
   // of accidentally switching to a different group at the old index.
-  const int index = ui_->wall->get_gallery_group_index();
+  const int index = ui_->GalleryHost()->get_gallery_group_index();
   const auto current = index > 0 && index <= int(ui_->gallery.groups.size())
                            ? ui_->gallery.groups[index - 1] : std::string{};
   ui_->gallery = std::move(updated);
   const auto found = std::find(ui_->gallery.groups.begin(),
                                ui_->gallery.groups.end(), current);
-  ui_->wall->set_gallery_group_index(
+  ui_->GalleryHost()->set_gallery_group_index(
       found == ui_->gallery.groups.end() ? 0
       : int(found - ui_->gallery.groups.begin()) + 1);
   // Group edits never enroll or unhide a device, or take ownership of an
@@ -6484,7 +6554,7 @@ bool GuiApplication::RenameGroup(const std::string& old_name,
     return fail("保存失败，请重试");
   }
 
-  const int wall_index = ui_->wall->get_gallery_group_index();
+  const int wall_index = ui_->GalleryHost()->get_gallery_group_index();
   std::string wall_group =
       wall_index > 0 && wall_index <= int(ui_->gallery.groups.size())
           ? ui_->gallery.groups[wall_index - 1]
@@ -6493,19 +6563,19 @@ bool GuiApplication::RenameGroup(const std::string& old_name,
 
   ui_->gallery = std::move(updated);
   if (wall_group.empty()) {
-    ui_->wall->set_gallery_group_index(0);
+    ui_->GalleryHost()->set_gallery_group_index(0);
   } else {
     const auto found = std::find(ui_->gallery.groups.begin(),
                                  ui_->gallery.groups.end(), wall_group);
-    ui_->wall->set_gallery_group_index(
+    ui_->GalleryHost()->set_gallery_group_index(
         found == ui_->gallery.groups.end()
             ? 0
             : int(found - ui_->gallery.groups.begin()) + 1);
   }
   if (ui_->recent_group_filter == old_name)
     ui_->recent_group_filter = trimmed;
-  if (std::string(ui_->wall->get_gallery_import_group()) == old_name)
-    ui_->wall->set_gallery_import_group(UiText(trimmed));
+  if (std::string(ui_->GalleryHost()->get_gallery_import_group()) == old_name)
+    ui_->GalleryHost()->set_gallery_import_group(UiText(trimmed));
 
   // Keep any open device group dialogs in both windows synchronized in place.
   for (auto& editor : ui_->group_editors) {
@@ -6531,10 +6601,10 @@ bool GuiApplication::DeleteGroup(const std::string& name) {
 
   const auto removed = std::find(ui_->gallery.groups.begin(), ui_->gallery.groups.end(), name);
   const int removed_index = int(removed - ui_->gallery.groups.begin()) + 1;
-  const int selected = ui_->wall->get_gallery_group_index();
+  const int selected = ui_->GalleryHost()->get_gallery_group_index();
   ui_->gallery = std::move(updated);
-  if (selected == removed_index) ui_->wall->set_gallery_group_index(0);
-  else if (selected > removed_index) ui_->wall->set_gallery_group_index(selected - 1);
+  if (selected == removed_index) ui_->GalleryHost()->set_gallery_group_index(0);
+  else if (selected > removed_index) ui_->GalleryHost()->set_gallery_group_index(selected - 1);
   if (ui_->recent_group_filter == name) ui_->recent_group_filter.reset();
 
   // A device editor can still be open in the other window.
@@ -6577,9 +6647,9 @@ void GuiApplication::GalleryAction(const std::string& action,
   if (action == "recent-open") {
     ReleaseControl();
     need_to_send_recent_connections_ = true;
-    ui_->wall->set_gallery_notice("");
-    const int group_index = ui_->wall->get_gallery_group_index();
-    ui_->wall->set_gallery_import_group(UiText(
+    ui_->GalleryHost()->set_gallery_notice("");
+    const int group_index = ui_->GalleryHost()->get_gallery_group_index();
+    ui_->GalleryHost()->set_gallery_import_group(UiText(
         group_index > 0 && group_index <= int(wall.groups.size())
             ? wall.groups[group_index - 1] : ""));
     std::vector<ui::GalleryRecentDevice> devices;
@@ -6601,21 +6671,21 @@ void GuiApplication::GalleryAction(const std::string& action,
       devices.push_back(std::move(device));
     }
     ui_->gallery_recent_model->set_vector(std::move(devices));
-    ui_->wall->set_gallery_recent_devices(ui_->gallery_recent_model);
-    ui_->wall->set_gallery_recent_selected(0);
-    ui_->wall->set_gallery_recent_available(available);
+    ui_->GalleryHost()->set_gallery_recent_devices(ui_->gallery_recent_model);
+    ui_->GalleryHost()->set_gallery_recent_selected(0);
+    ui_->GalleryHost()->set_gallery_recent_available(available);
     return;
   }
   if (action == "recent-close") {
     ui_->gallery_recent_model->set_vector({});
-    ui_->wall->set_gallery_recent_selected(0);
-    ui_->wall->set_gallery_recent_available(0);
-    ui_->wall->set_gallery_notice("");
+    ui_->GalleryHost()->set_gallery_recent_selected(0);
+    ui_->GalleryHost()->set_gallery_recent_available(0);
+    ui_->GalleryHost()->set_gallery_notice("");
     return;
   }
   if (action == "recent-select" || action == "recent-all") {
-    const bool select_all = ui_->wall->get_gallery_recent_selected() <
-                           ui_->wall->get_gallery_recent_available();
+    const bool select_all = ui_->GalleryHost()->get_gallery_recent_selected() <
+                           ui_->GalleryHost()->get_gallery_recent_available();
     int count = 0;
     for (size_t i = 0; i < ui_->gallery_recent_model->row_count(); ++i) {
       auto device = *ui_->gallery_recent_model->row_data(i);
@@ -6626,11 +6696,11 @@ void GuiApplication::GalleryAction(const std::string& action,
       }
       if (device.selected) ++count;
     }
-    ui_->wall->set_gallery_recent_selected(count);
+    ui_->GalleryHost()->set_gallery_recent_selected(count);
     return;
   }
   if (action == "add-open") {
-    ui_->wall->set_gallery_notice("");
+    ui_->GalleryHost()->set_gallery_notice("");
     return;
   } else if (action == "group") {
     ReleaseControl();
@@ -6656,7 +6726,7 @@ void GuiApplication::GalleryAction(const std::string& action,
     // Flush releases to the old group before returning to single-device input.
     ReleasePressedInput();
     gallery_group_control_id_.clear();
-    ui_->wall->set_gallery_group_controlling(false);
+    ui_->GalleryHost()->set_gallery_group_controlling(false);
   } else if (action == "control" || action == "group-control") {
     ReleaseControl();
     auto props = FindRemoteSession(value);
@@ -6674,18 +6744,18 @@ void GuiApplication::GalleryAction(const std::string& action,
     ui_->gallery_control_id = props->remote_id_;
     controlled_remote_id_ = props->remote_id_;
     if (action == "group-control") gallery_group_control_id_ = props->remote_id_;
-    ui_->wall->set_gallery_group_controlling(!gallery_group_control_id_.empty());
+    ui_->GalleryHost()->set_gallery_group_controlling(!gallery_group_control_id_.empty());
     props->control_mouse_ = true;
     props->enable_mouse_control_ = true;
     props->clipboard_allowed_ = true;
     // The gallery window FocusScope owns keyboard input. Native capture stays
     // off so local toolbar/menu events never leak into this remote session.
     start_keyboard_capturer_ = false;
-    ui_->wall->set_gallery_controlling(true);
+    ui_->GalleryHost()->set_gallery_controlling(true);
   } else if (action == "remove") {
     ReleaseControl();
     auto updated = wall;
-    const int group_index = ui_->wall->get_gallery_group_index();
+    const int group_index = ui_->GalleryHost()->get_gallery_group_index();
     const std::string group =
         group_index > 0 && group_index <= int(wall.groups.size())
             ? wall.groups[group_index - 1]
@@ -6695,7 +6765,7 @@ void GuiApplication::GalleryAction(const std::string& action,
       wall = std::move(updated);
       const auto retained =
           std::find(wall.groups.begin(), wall.groups.end(), group);
-      ui_->wall->set_gallery_group_index(
+      ui_->GalleryHost()->set_gallery_group_index(
           retained == wall.groups.end() ? 0
           : int(retained - wall.groups.begin()) + 1);
       // Only removing from All devices hides an active session. Removing a
@@ -6812,8 +6882,8 @@ void GuiApplication::RestoreWindowGeometry(bool before_show,
   auto& window = component->window();
   const auto current_size = window.size();
   const bool wall_mode = gallery_window;
-  const float compact_width = component->get_minimum_window_width();
-  const float compact_height = component->get_minimum_window_height();
+  const float compact_width = component->get_start_window_width();
+  const float compact_height = component->get_start_window_height();
   if (!before_show && ui_->loaded_window_scale[gallery_window] > 0) {
     const float ratio = window.scale_factor() / ui_->loaded_window_scale[gallery_window];
     if (placement.wall_position) {
@@ -6922,8 +6992,8 @@ void GuiApplication::SyncWindowGeometry(bool gallery_window) {
   auto& placement = gallery_window ? ui_->gallery_window : ui_->connection_window;
   const bool wall_mode = gallery_window;
   const bool transitioning = gallery_window && ui_->gallery_transition.Active();
-  const float compact_width = component->get_minimum_window_width();
-  const float compact_height = component->get_minimum_window_height();
+  const float compact_width = component->get_start_window_width();
+  const float compact_height = component->get_start_window_height();
 #if defined(__APPLE__)
   const bool fullscreen = gallery_window && IsGalleryWindowFullscreen();
   const bool maximized = gallery_window && IsGalleryWindowMaximized();
@@ -6968,7 +7038,7 @@ void GuiApplication::SyncGallery() {
   SyncAudioPlayback();
   SyncWindowGeometry(false);
   SyncWindowGeometry(true);
-  auto& window = ui_->wall->window();
+  auto& window = ui_->GalleryHost()->window();
   const auto current_size = window.size();
   if (ui_->observed_gallery_size &&
       (current_size.width != ui_->observed_gallery_size->width ||
@@ -6979,7 +7049,7 @@ void GuiApplication::SyncGallery() {
     ui_->gallery_synced = {};
   }
   ui_->observed_gallery_size = current_size;
-  const bool wall_mode = window.is_visible();
+  const bool wall_mode = ui_->GalleryHost()->get_gallery_visible() && window.is_visible();
   const bool visible = wall_mode && !window.is_minimized();
   auto& placement = ui_->gallery_window;
   auto& transition = ui_->gallery_transition;
@@ -6992,9 +7062,9 @@ void GuiApplication::SyncGallery() {
   // Apply publishes the requested layout once. A resize notification can
   // still describe the old native state while the fullscreen switch is pending.
   if (wall_mode && !placement.Restoring() && !transition.Active() &&
-      fullscreen != ui_->wall->get_gallery_fullscreen()) {
+      fullscreen != ui_->GalleryHost()->get_gallery_fullscreen()) {
     ReleaseControl();
-    ui_->wall->set_gallery_fullscreen(fullscreen);
+    ui_->GalleryHost()->set_gallery_fullscreen(fullscreen);
   }
   auto cursor_shape = RemoteCursorShape::default_cursor;
   if (!ui_->gallery_control_id.empty()) {
@@ -7016,7 +7086,7 @@ void GuiApplication::SyncGallery() {
             SDL_GetTicks(), platform);
     }
   }
-  ui_->wall->set_gallery_remote_cursor_shape(static_cast<int>(cursor_shape));
+  ui_->GalleryHost()->set_gallery_remote_cursor_shape(static_cast<int>(cursor_shape));
   const auto now = std::chrono::steady_clock::now();
   const float scale = window.scale_factor();
   // A native fullscreen exit can briefly report an icon-sized client. Keep
@@ -7024,17 +7094,17 @@ void GuiApplication::SyncGallery() {
   const bool undersized_normal =
       transition.Active() && !fullscreen && !window.is_maximized() &&
       gallery::WindowState::IsUndersized(current_size, scale,
-          ui_->wall->get_minimum_window_height(), ui_->wall->get_minimum_window_width());
+          ui_->GalleryHost()->get_minimum_window_height(), ui_->GalleryHost()->get_minimum_window_width());
   const bool size_valid = current_size.width && current_size.height && !undersized_normal;
   const auto action = transition.Advance(now, current_size.width, current_size.height,
                                          scale, fullscreen, placement.Restoring(), size_valid);
   if (action == gallery::FullscreenTransition::Action::Apply) {
     // Keep previews visible while native resizing and the gallery model catch
     // up. Only input and geometry persistence wait for the window to settle.
-    ui_->wall->set_gallery_fullscreen(transition.Target());
+    ui_->GalleryHost()->set_gallery_fullscreen(transition.Target());
 #if defined(__APPLE__)
     if (!SetGalleryWindowFullscreen(transition.Target())) {
-      ui_->wall->set_gallery_fullscreen(fullscreen);
+      ui_->GalleryHost()->set_gallery_fullscreen(fullscreen);
       transition.Cancel();
     } else
 #else
@@ -7055,7 +7125,7 @@ void GuiApplication::SyncGallery() {
       ui_->restore_ticks[true] = 0;
     }
   }
-  ui_->wall->set_gallery_transitioning(transition.Active());
+  ui_->GalleryHost()->set_gallery_transitioning(transition.Active());
   if (!transition.Active() && now - ui_->gallery_synced <
       (visible ? 16ms : 200ms))
     return;
@@ -7068,7 +7138,7 @@ void GuiApplication::SyncGallery() {
     gallery_presence_ids_ = presence_ids;
     need_to_send_recent_connections_ = true;
   }
-  if (ui_->wall->get_gallery_importing()) {
+  if (ui_->GalleryHost()->get_gallery_importing()) {
     // Keep the picker selection and ordering stable when presence changes.
     int available = 0, selected = 0;
     for (size_t i = 0; i < ui_->gallery_recent_model->row_count(); ++i) {
@@ -7089,8 +7159,8 @@ void GuiApplication::SyncGallery() {
         if (device.selected) ++selected;
       }
     }
-    ui_->wall->set_gallery_recent_available(available);
-    ui_->wall->set_gallery_recent_selected(selected);
+    ui_->GalleryHost()->set_gallery_recent_available(available);
+    ui_->GalleryHost()->set_gallery_recent_selected(selected);
   }
   const auto tr = [this](const char* zh) -> std::string {
     return localization::Literal(zh, localization_language_index_).c_str();
@@ -7118,7 +7188,7 @@ void GuiApplication::SyncGallery() {
     const auto label = settings_.RecentConnectionDisplayName(device);
     return label == id && Thumbnail::IsLanRecordId(id) ? endpoint(id, props) : label;
   };
-  if (visible && ui_->wall->get_gallery_network_open() &&
+  if (visible && ui_->GalleryHost()->get_gallery_network_open() &&
       now - ui_->gallery_network_synced >= 1s) {
     ui_->gallery_network_synced = now;
     // This list follows live connections, independently of the wall's current
@@ -7213,8 +7283,8 @@ void GuiApplication::SyncGallery() {
           MuteRemoteAudio(active);
         } else {
           if (!next_lan_endpoint.empty() || lan_connecting_ || ui_->main->get_lan_open() ||
-              ui_->wall->get_lan_open() || ui_->wall->get_connection_pending() ||
-              ui_->wall->get_connection_dialog_open())
+              ui_->GalleryHost()->get_lan_open() || ui_->GalleryHost()->get_connection_pending() ||
+              ui_->GalleryHost()->get_connection_dialog_open())
             continue;
           if (LanAvailable()) {
             if (const auto found = ui_->gallery.lan_endpoints.find(operation.id);
@@ -7224,7 +7294,7 @@ void GuiApplication::SyncGallery() {
               remember_lan_password = operation.remember_password;
             }
           } else {
-            ui_->wall->set_offline_warning(UiText(tr("IP 连接未就绪")));
+            ui_->GalleryHost()->set_offline_warning(UiText(tr("IP 连接未就绪")));
           }
         }
         operation.state = OperationState::Finished;
@@ -7336,7 +7406,7 @@ void GuiApplication::SyncGallery() {
   // Opening the shared password dialog can re-enter the UI. Dispatch after
   // removing the queued request, outside iteration over batch_operations.
   if (!next_lan_endpoint.empty())
-    ui_->wall->invoke_request_lan_connection(UiText(next_lan_endpoint), UiText(next_lan_password),
+    ui_->GalleryHost()->invoke_request_lan_connection(UiText(next_lan_endpoint), UiText(next_lan_password),
                                              remember_lan_password);
   SaveGalleryWindowState();
 
@@ -7351,15 +7421,15 @@ void GuiApplication::SyncGallery() {
   std::vector<slint::SharedString> groups{
       UiText(tr("全部设备"))};
   for (const auto& group : wall.groups) groups.push_back(UiText(group));
-  const auto old_groups = ui_->wall->get_gallery_groups();
+  const auto old_groups = ui_->GalleryHost()->get_gallery_groups();
   bool changed_groups = !old_groups || old_groups->row_count() != groups.size();
   if (!changed_groups)
     for (size_t i = 0; i < groups.size(); ++i)
       changed_groups |= old_groups->row_data(i) != groups[i];
   if (changed_groups)
-    ui_->wall->set_gallery_groups(
+    ui_->GalleryHost()->set_gallery_groups(
         std::make_shared<slint::VectorModel<slint::SharedString>>(groups));
-  const int group_index = std::clamp(ui_->wall->get_gallery_group_index(), 0,
+  const int group_index = std::clamp(ui_->GalleryHost()->get_gallery_group_index(), 0,
                                      int(wall.groups.size()));
   auto ids = wall.Ids(group_index == 0 ? "" : wall.groups[group_index - 1]);
   if (group_index == 0) {
@@ -7380,8 +7450,8 @@ void GuiApplication::SyncGallery() {
   std::erase_if(wall.selected, [&](const auto& id) {
     return std::find(ids.begin(), ids.end(), id) == ids.end();
   });
-  const int columns = std::max(1, ui_->wall->get_gallery_columns());
-  const int rows = std::max(1, ui_->wall->get_gallery_rows());
+  const int columns = std::max(1, ui_->GalleryHost()->get_gallery_columns());
+  const int rows = std::max(1, ui_->GalleryHost()->get_gallery_rows());
   wall.ResizePage(columns * rows, ids.size());
   // Resizing/fullscreen changes page capacity. Keep the focused device in
   // the page model so the rail shows the other devices on the same page.
@@ -7394,20 +7464,20 @@ void GuiApplication::SyncGallery() {
       ui_->gallery_focus.clear();
     }
   }
-  ui_->wall->set_gallery_page(wall.page);
-  ui_->wall->set_gallery_pages(
+  ui_->GalleryHost()->set_gallery_page(wall.page);
+  ui_->GalleryHost()->set_gallery_pages(
       std::max(1, (int(ids.size()) + wall.capacity - 1) / wall.capacity));
-  ui_->wall->set_gallery_count(ids.size());
+  ui_->GalleryHost()->set_gallery_count(ids.size());
   int connected = 0, selected_on_page = 0;
   const auto gallery_viewport = visible && !ui_->gallery_focus.empty()
       ? gallery::PreviewResolution::Viewport(
-            ui_->wall->get_gallery_video_width(),
-            ui_->wall->get_gallery_video_height(), window.scale_factor())
+            ui_->GalleryHost()->get_gallery_video_width(),
+            ui_->GalleryHost()->get_gallery_video_height(), window.scale_factor())
       : gallery::PreviewResolution{};
   const auto gallery_preview_viewport = visible
       ? gallery::PreviewResolution::Viewport(
-            ui_->wall->get_gallery_preview_width(),
-            ui_->wall->get_gallery_preview_height(), window.scale_factor())
+            ui_->GalleryHost()->get_gallery_preview_width(),
+            ui_->GalleryHost()->get_gallery_preview_height(), window.scale_factor())
       : gallery::PreviewResolution{};
   std::set<std::string> preview_ids;
   std::vector<ui::GalleryTile> tiles;
@@ -7499,17 +7569,17 @@ void GuiApplication::SyncGallery() {
   else
     for (size_t i = 0; i < tiles.size(); ++i)
       ui_->gallery_model->set_row_data(i, tiles[i]);
-  ui_->wall->set_gallery_focused(ui_->gallery_focus.empty()
+  ui_->GalleryHost()->set_gallery_focused(ui_->gallery_focus.empty()
                                      ? ui::GalleryTile{}
                                      : make_tile(ui_->gallery_focus, true));
   // Count each newly submitted image once, including conversion and UI queue
   // time. Slint image submission does not confirm physical screen presentation.
   for (const auto& timing : submitted_previews) timing.MarkSubmitted();
-  ui_->wall->set_gallery_connected(connected);
-  if (!ui_->wall->get_gallery_adding() && !ui_->wall->get_gallery_importing())
-    ui_->wall->set_gallery_notice("");
-  ui_->wall->set_gallery_selected(wall.selected.size());
-  ui_->wall->set_gallery_hidden_selected(wall.selected.size() -
+  ui_->GalleryHost()->set_gallery_connected(connected);
+  if (!ui_->GalleryHost()->get_gallery_adding() && !ui_->GalleryHost()->get_gallery_importing())
+    ui_->GalleryHost()->set_gallery_notice("");
+  ui_->GalleryHost()->set_gallery_selected(wall.selected.size());
+  ui_->GalleryHost()->set_gallery_hidden_selected(wall.selected.size() -
                                          selected_on_page);
   std::vector<ui::GalleryActionDevice> selected_devices;
   bool selected_audio_available = false, selected_audio_muted = true;
@@ -7528,8 +7598,8 @@ void GuiApplication::SyncGallery() {
       }
       selected_devices.push_back(std::move(device));
     }
-  ui_->wall->set_gallery_selected_audio_available(selected_audio_available);
-  ui_->wall->set_gallery_selected_audio_muted(selected_audio_available &&
+  ui_->GalleryHost()->set_gallery_selected_audio_available(selected_audio_available);
+  ui_->GalleryHost()->set_gallery_selected_audio_muted(selected_audio_available &&
                                              selected_audio_muted);
   if (ui_->gallery_selected_model->row_count() != selected_devices.size())
     ui_->gallery_selected_model->set_vector(std::move(selected_devices));

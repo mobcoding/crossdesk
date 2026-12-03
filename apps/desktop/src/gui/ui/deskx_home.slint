@@ -1,6 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { DeskTheme as T } from "desk_theme.slint";
+import { FontAwesomeIcons } from "common.slint";
+import { GalleryStrings } from "device_strings.slint";
 import { WorkbenchButton } from "workbench_controls.slint";
+export enum DeskPage { devices, quick, gallery, trust, settings }
+
 export struct RecentConnection {
     remote-id: string, display-name: string, host-name: string, group-names: string,
     online: bool, lan: bool, endpoint: string, connected: bool, thumbnail: image, has-thumbnail: bool, platform: string,
@@ -9,75 +13,234 @@ component Pill inherits WorkbenchButton {
     height: 34px; border-radius: self.height / 2; quiet: true;
     text-color: T.text; hover-background: T.selected; pressed-background: T.selected;
 }
+component NavRow inherits WorkbenchButton {
+    in property <string> label;
+    in property <image> symbol;
+    in property <bool> nested;
+    in property <bool> active;
+    in property <bool> group;
+    in property <bool> expanded;
+    in property <bool> online;
+    in property <bool> dimmed;
+    width: 100%;
+    height: 36px;
+    quiet: !root.active;
+    accessible-label: root.label;
+    border-radius: self.height / 2;
+    normal-background: T.selected;
+    hover-background: T.selected;
+    pressed-background: T.selected;
+    normal-outline-color: transparent;
+    if root.active: Rectangle {
+        x: 2px; width: 3px; height: 14px; border-radius: 1.5px; background: T.blue;
+    }
+    glyph := Rectangle {
+        x: root.nested ? 32px : 10px;
+        width: root.nested ? 21px : 19px; height: self.width;
+        border-radius: 5px;
+        background: !root.nested ? transparent : root.dimmed ? (T.dark ? #67717e : #a2a8b1) : #3979ef;
+        Image {
+            width: root.nested ? 16px : parent.width; height: self.width;
+            source: root.symbol; colorize: root.nested ? white : T.text;
+        }
+    }
+    if root.online: Rectangle {
+        x: glyph.x - 10px; width: 6px; height: 6px; border-radius: 3px; background: T.green;
+    }
+    Text {
+        x: glyph.x + glyph.width + 11px;
+        width: parent.width - self.x - (root.group ? 26px : 10px);
+        text: root.label; color: root.dimmed ? T.muted : T.text; font-size: 15px;
+        vertical-alignment: center; overflow: elide;
+    }
+    if root.group: Image {
+        x: parent.width - 20px; width: 10px; height: 8px; colorize: T.muted;
+        source: root.expanded ? @image-url("icons/chevron-up.svg") : @image-url("icons/chevron-down.svg");
+    }
+}
+component IndicatorNavRow inherits NavRow {
+    quiet: true;
+    hover-background: self.active ? transparent : T.selected;
+    pressed-background: self.hover-background;
+}
 export component DeviceHome inherits Rectangle {
     in property <[RecentConnection]> devices;
-    in property <string> address;
-    in property <string> password;
     in property <bool> pending;
     in property <bool> chinese: true;
-    callback files(string); callback connect(string); callback quick(); callback settings(); callback trust();
+    in property <DeskPage> page;
+    in property <length> side-width;
+    callback files(string); callback connect(string); callback navigate(DeskPage);
     in-out property <int> selected: 0;
-    private property <bool> show-secret: false;
+    private property <bool> info-open: false;
+    private property <bool> online: device.online || device.connected;
+    // Direct peers do not participate in ID presence reporting.
+    private property <bool> direct-idle: device.lan && !online;
+    private property <bool> mobile: device.platform == "android" || device.platform == "ios";
+    private property <string> displayed-id: device.remote-id;
+    changed displayed-id => { root.info-open = false; }
+    changed page => { root.info-open = false; }
     private property <bool> has-device: devices.length > 0;
     private property <RecentConnection> device: devices[min(selected, max(0, devices.length - 1))];
-    private property <length> side-width: min(275px, self.width * 0.215);
     background: T.canvas;
     sidebar := Rectangle {
         x: 0px; y: 0px; width: root.side-width; height: parent.height; background: T.side;
-        Text { x: 26px; y: 10px; height: 30px; text: (root.chinese ? "我的设备" : "My devices") + "  ·  " + root.devices.length; color: T.muted; }
+        private property <bool> devices-expanded: true;
+        private property <bool> tools-expanded: true;
         ScrollView {
-            x: 13px; y: 48px; width: parent.width - 26px; height: parent.height - 155px;
+            x: 6px; y: 6px; width: parent.width - 12px; height: footer.y - self.y - 4px;
             horizontal-scrollbar-policy: always-off;
-            VerticalLayout { spacing: 10px;
-                for item[index] in root.devices: Rectangle {
-                    height: 56px; border-radius: 28px;
-                    background: index == root.selected ? T.selected : pick.has-hover ? T.canvas : transparent;
-                    Image { x: 17px; y: 17px; width: 22px; height: 22px; source: @image-url("icons/monitor.svg"); colorize: index == root.selected ? T.blue : T.muted; }
-                    Text { x: 53px; y: 29px; height: 21px; width: parent.width - 76px; text: item.platform; color: T.muted; overflow: elide; }
-                    Text { x: 53px; y: 5px; height: 28px; width: parent.width - 76px; text: item.display-name == "" ? item.remote-id : item.display-name; overflow: elide; color: index == root.selected ? T.blue : T.text; vertical-alignment: center; font-size: 14px; }
-                    Rectangle { x: parent.width - 20px; y: 25px; width: 7px; height: 7px; border-radius: 4px; background: item.online || item.connected ? T.green : T.muted; }
-                    pick := TouchArea { mouse-cursor: pointer; clicked => { root.selected = index; } }
+            VerticalLayout {
+                alignment: start; spacing: 3px;
+                NavRow {
+                    label: root.chinese ? "我的设备" : "My devices";
+                    symbol: @image-url("icons/nav-devices.svg"); group: true;
+                    expanded: sidebar.devices-expanded;
+                    clicked => { sidebar.devices-expanded = !sidebar.devices-expanded; }
                 }
-                Rectangle { vertical-stretch: 1; }
+                if sidebar.devices-expanded: VerticalLayout {
+                    spacing: 2px;
+                    if !root.has-device: NavRow {
+                        label: root.chinese ? "设备概览" : "Overview";
+                        symbol: @image-url("icons/monitor.svg"); nested: true;
+                        active: root.page == DeskPage.devices;
+                        clicked => { root.navigate(DeskPage.devices); }
+                    }
+                    for item[index] in root.devices: IndicatorNavRow {
+                        label: item.display-name == "" ? item.remote-id : item.display-name;
+                        symbol: item.platform == "macos" || item.platform == "ios" ? @image-url("icons/platform-apple.svg")
+                            : item.platform == "windows" ? @image-url("icons/platform-windows.svg")
+                            : item.platform == "android" ? @image-url("icons/platform-android.svg")
+                            : @image-url("icons/monitor.svg");
+                        nested: true; dimmed: !self.online;
+                        online: item.online || item.connected;
+                        active: root.page == DeskPage.devices && index == root.selected;
+                        clicked => { root.selected = index; root.navigate(DeskPage.devices); }
+                    }
+                }
+                NavRow {
+                    label: root.chinese ? "远程协助" : "Remote access";
+                    symbol: @image-url("icons/nav-assist.svg"); group: true;
+                    expanded: sidebar.tools-expanded;
+                    clicked => { sidebar.tools-expanded = !sidebar.tools-expanded; }
+                }
+                if sidebar.tools-expanded: VerticalLayout {
+                    spacing: 2px;
+                    IndicatorNavRow {
+                        label: root.chinese ? "快速连接" : "Quick connect";
+                        symbol: @image-url("icons/nav-link.svg"); nested: true;
+                        active: root.page == DeskPage.quick;
+                        clicked => { root.navigate(DeskPage.quick); }
+                    }
+                    IndicatorNavRow {
+                        label: GalleryStrings.texts[54];
+                        symbol: @image-url("icons/nav-gallery.svg"); nested: true;
+                        active: root.page == DeskPage.gallery;
+                        clicked => { root.navigate(DeskPage.gallery); }
+                    }
+                    IndicatorNavRow {
+                        label: root.chinese ? "可信设备" : "Trusted devices";
+                        symbol: @image-url("icons/nav-trust.svg"); nested: true;
+                        active: root.page == DeskPage.trust;
+                        clicked => { root.navigate(DeskPage.trust); }
+                    }
+                }
             }
         }
-        Pill { x: 10px; y: parent.height - 88px; text: root.chinese ? "可信设备" : "Trusted devices"; clicked => { root.trust(); } }
-        Pill { x: 10px; y: parent.height - 46px; text: root.chinese ? "设置" : "Settings"; clicked => { root.settings(); } }
+        footer := Rectangle {
+            y: parent.height - self.height; width: parent.width; height: 52px;
+            Rectangle { y: 0px; height: 1px; background: T.line; }
+            NavRow {
+                x: 6px; width: parent.width - 12px;
+                label: root.chinese ? "设置" : "Settings";
+                symbol: @image-url("icons/nav-settings.svg"); active: root.page == DeskPage.settings;
+                clicked => { root.navigate(DeskPage.settings); }
+            }
+        }
     }
-    body := Rectangle {
-        y: 0px; height: parent.height; x: root.side-width + min(50px, parent.width * 0.04); width: parent.width - self.x - min(50px, parent.width * 0.04);
-        heading := Text {
-            x: 0px; y: 9px; height: 58px; width: min(self.preferred-width, parent.width - 90px);
-            text: root.has-device ? (root.device.display-name == "" ? root.device.remote-id : root.device.display-name) : (root.chinese ? "连接第一台设备" : "Connect your first device");
-            color: T.text; overflow: elide; font-size: 40px; font-weight: 700;
+    if root.page == DeskPage.devices: body := Rectangle {
+        property <length> inset: min(36px, parent.width * 0.04);
+        x: root.side-width + self.inset; y: 26px;
+        width: parent.width - self.x - self.inset; height: parent.height - self.y;
+        header := HorizontalLayout {
+            x: 0px; y: 0px; width: parent.width; alignment: start; spacing: 10px;
+            height: max(36px, heading.preferred-height);
+            if root.has-device: Rectangle {
+                width: state-text.preferred-width + (root.online ? 31px : 20px);
+                height: 25px; y: (header.height - self.height) / 2; border-radius: self.height / 2;
+                background: root.online ? (T.dark ? #bdeedc : #191b1d) : T.side;
+                if root.online: Rectangle {
+                    x: 10px; width: 6px; height: 6px; border-radius: 3px;
+                    background: T.dark ? #107052 : #39e29c;
+                }
+                state-text := Text {
+                    x: root.online ? 21px : 10px; height: parent.height;
+                    text: root.online ? (root.chinese ? "在线" : "Online")
+                        : root.direct-idle ? (root.chinese ? "未连接" : "Disconnected")
+                        : (root.chinese ? "离线" : "Offline");
+                    color: root.online ? (T.dark ? #123e32 : white) : T.muted;
+                    font-size: 14px; font-weight: 600; vertical-alignment: center;
+                }
+            }
+            heading := Text {
+                horizontal-stretch: 1; min-width: 0px;
+                text: root.has-device ? (root.device.display-name == "" ? root.device.remote-id : root.device.display-name)
+                    : (root.chinese ? "连接第一台设备" : "Connect your first device");
+                wrap: word-wrap; overflow: elide; font-size: 25px; font-weight: 650;
+                color: root.has-device && !root.online ? T.muted : T.text; vertical-alignment: center;
+            }
         }
-        if root.has-device: Rectangle {
-            x: heading.width + 16px; y: 23px; width: 76px; height: 30px; border-radius: 15px;
-            property <bool> online: root.device.connected || root.device.online;
-            background: self.online ? (T.dark ? #173b32 : #d8f3e7) : T.side;
-            Text { color: parent.online ? T.green : T.muted; horizontal-alignment: center; vertical-alignment: center;
-                text: parent.online ? (root.chinese ? "● 在线" : "● Online") : (root.chinese ? "○ 离线" : "○ Offline"); }
+        if root.mobile || root.device.connected: context := Text {
+            x: 0px; y: header.height + 4px; height: 20px; color: T.muted; font-size: 15px;
+            text: root.mobile ? (root.chinese ? "移动主控端" : "Mobile controller")
+                : (root.chinese ? "会话已连接" : "Session connected");
         }
-        Text { x: 0px; y: 72px; height: 27px; width: parent.width; overflow: elide; font-size: 15px; color: T.muted;
-            text: root.has-device ? (root.device.platform == "" ? "" : root.device.platform + "    ·    ") + (root.device.lan ? root.device.endpoint : "ID   " + root.device.remote-id) : (root.chinese ? "使用设备 ID 或 IP 地址建立连接" : "Connect using a device ID or IP address"); }
-        hero := Rectangle { x: 0px; y: 127px; height: max(110px, parent.height - 401px); width: parent.width; background: T.side; border-top-left-radius: 16px; border-top-right-radius: 16px; clip: true;
-            if root.has-device && root.device.has-thumbnail: Image { source: root.device.thumbnail; image-fit: cover; }
-            if !root.has-device || !root.device.has-thumbnail: Text { text: root.has-device ? root.device.platform : "DeskX"; color: T.muted; font-size: 25px; horizontal-alignment: center; vertical-alignment: center; }
-            if root.has-device && root.device.has-thumbnail: Rectangle { x: 14px; y: 14px; width: 130px; height: 26px; border-radius: 13px; background: #182738df; Text { text: root.chinese ? "上次桌面预览" : "Last preview"; color: white; horizontal-alignment: center; vertical-alignment: center; } }
-            Pill { x: 24px; y: parent.height - 73px; width: 184px; height: 50px; text-size: 17px; enabled: !root.pending; background: T.dark ? #f0f4fb : #182738; text-color: T.dark ? #182738 : white; text: root.has-device ? (root.chinese ? "进入桌面   →" : "Open desktop   →") : (root.chinese ? "快速连接   →" : "Connect   →"); clicked => { if root.has-device { root.connect(root.device.remote-id); } else { root.quick(); } } }
+        card := Rectangle {
+            y: header.height + 18px + (root.mobile || root.device.connected ? 24px : 0px);
+            width: parent.width; height: hero.height + (root.has-device ? 56px : 0px) + (root.info-open ? 52px : 0px);
+            background: T.side; border-radius: 14px; clip: true;
+            hero := Rectangle {
+                x: 0px; y: 0px; width: parent.width; height: self.width / 2.5;
+                background: T.dark ? #303947 : #e2eaf1;
+                if !root.mobile && root.device.has-thumbnail: Image {
+                    width: parent.width; height: parent.height; source: root.device.thumbnail;
+                    image-fit: cover; opacity: root.online ? 1 : 0.60;
+                }
+                if root.mobile || !root.device.has-thumbnail: Text {
+                    height: parent.height - (enter.visible ? 48px : 0px); y: 0px;
+                    horizontal-alignment: center; vertical-alignment: center; color: T.muted;
+                    text: root.has-device ? (root.chinese ? "暂无桌面快照" : "No desktop snapshot") : "DeskX";
+                }
+                enter := Pill {
+                    visible: !root.has-device || (!root.mobile && (root.online || root.direct-idle));
+                    x: (parent.width - self.width) / 2; y: parent.height - self.height - 18px;
+                    width: 144px; height: 42px; text-color: #182738;
+                    quiet: false; normal-background: white; normal-outline-color: transparent;
+                    hover-background: #ecf2ff; pressed-background: #dae5f8; enabled: !root.pending;
+                    text: root.has-device ? (root.chinese ? "进入桌面   →" : "Open desktop   →")
+                        : (root.chinese ? "快速连接" : "Quick connect");
+                    clicked => { if root.has-device { root.connect(root.device.remote-id); } else { root.navigate(DeskPage.quick); } }
+                }
+            }
+            if root.has-device: HorizontalLayout {
+                x: 16px; y: hero.height; width: parent.width - 32px; height: 56px;
+                spacing: 8px; alignment: start;
+                if !root.mobile: Pill {
+                    y: 11px; icon: FontAwesomeIcons.file-lines; icon-color: T.muted;
+                    text: root.chinese ? "文件传输" : "File transfer";
+                    enabled: root.device.connected; clicked => { root.files(root.device.remote-id); }
+                }
+                Pill {
+                    y: 11px; icon: FontAwesomeIcons.display; icon-color: T.muted;
+                    text: root.chinese ? "连接信息" : "Details";
+                    clicked => { root.info-open = !root.info-open; }
+                }
+            }
+            if root.info-open: Text {
+                x: 26px; y: hero.height + 56px; width: parent.width - 52px;
+                color: T.muted; font-size: 15px; overflow: elide;
+                text: root.device.host-name + (root.device.host-name == "" ? "" : "   ·   ")
+                    + (root.device.lan ? "IP   " + root.device.endpoint : "ID   " + root.device.remote-id);
+            }
         }
-        Rectangle { x: 0px; y: hero.y + hero.height; width: parent.width; height: 63px; border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; border-width: 1px; border-color: T.line; background: T.dark ? T.side : white; }
-        Pill { x: 0px; y: hero.y + hero.height + 14px; width: 120px; text: root.chinese ? "文件传输" : "File transfer"; enabled: root.device.connected; clicked => { root.files(root.device.remote-id); } }
-        Pill { x: 130px; y: hero.y + hero.height + 14px; width: 125px; text: root.chinese ? "连接信息" : "Details"; enabled: root.has-device; clicked => { info.show(); } }
-        info := PopupWindow { x: 130px; y: hero.y + hero.height - 68px; width: min(340px, body.width); height: 72px;
-            Rectangle { background: T.side; border-radius: 12px; border-width: 1px; border-color: T.line;
-                Text { x: 12px; width: parent.width - 24px; text: root.device.platform + "   " + root.device.host-name + "\n" + (root.device.lan ? "IP   " + root.device.endpoint : "ID   " + root.device.remote-id); color: T.text; vertical-alignment: center; overflow: elide; } }
-        }
-        Text { x: 0px; y: hero.y + hero.height + 98px; height: 28px; text: root.chinese ? "允许连接本机" : "Connect to this computer"; color: T.text; font-size: 17px; font-weight: 600; }
-        Rectangle { x: 0px; y: hero.y + hero.height + 149px; height: 1px; background: T.line; }
-        Text { x: 0px; y: hero.y + hero.height + 166px; height: 24px; text: root.chinese ? "本机地址 / ID" : "Local address / ID"; color: T.muted; }
-        Text { x: 0px; y: hero.y + hero.height + 197px; height: 28px; width: parent.width * 0.31; overflow: elide; text: root.address; color: T.text; font-size: 18px; font-weight: 600; }
-        Text { x: parent.width * 0.32; y: hero.y + hero.height + 166px; height: 24px; text: root.chinese ? "连接密码" : "Password"; color: T.muted; }
-        Pill { x: parent.width * 0.32; y: hero.y + hero.height + 194px; width: 116px; text: root.password == "" ? "—" : root.show-secret ? root.password : "••••••"; clicked => { root.show-secret = !root.show-secret; } }
     }
 }
