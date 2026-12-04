@@ -856,6 +856,7 @@ function setup_targets()
         add_files("apps/desktop/src/app/*.cpp")
         add_includedirs("apps/desktop/src", "apps/desktop/src/app", {public = true})
         if is_os("windows") then
+            set_filename("DeskX.exe")
             add_files("apps/desktop/src/platform/windows/service/autostart_control.cpp",
                 "apps/desktop/src/platform/windows/service/autostart_state.cpp")
             add_files("apps/desktop/src/platform/windows/service/service_host.cpp",

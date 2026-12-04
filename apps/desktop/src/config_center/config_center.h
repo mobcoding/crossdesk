@@ -161,7 +161,7 @@ class ConfigCenter {
   bool enable_self_hosted_ = false;
   bool enable_autostart_ = false;
   bool enable_daemon_ = false;
-  std::atomic<bool> enable_privacy_screen_{false};
+  std::atomic<bool> enable_privacy_screen_{true};
   std::atomic<bool> privacy_local_unlock_allowed_{true};
   std::atomic<bool> privacy_black_screen_{false};
 #ifdef __APPLE__

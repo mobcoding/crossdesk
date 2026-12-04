@@ -103,7 +103,7 @@ installApp:
     SetOverwrite on
 
     ; Main application executable path
-    File /oname=DeskX.exe "..\..\..\..\build\windows\x64\release\crossdesk.exe"
+    File /oname=DeskX.exe "..\..\..\..\build\windows\x64\release\DeskX.exe"
     File "..\..\..\..\build\windows\x64\release\crossdesk_updater.exe"
     ; Bundle service-side binaries required by the Windows service flow
     File "..\..\..\..\build\windows\x64\release\crossdesk_service.exe"

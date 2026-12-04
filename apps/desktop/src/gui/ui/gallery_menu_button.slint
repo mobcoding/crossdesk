@@ -1,3 +1,4 @@
+import { DeskTheme as T } from "desk_theme.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { CompactButton, FontAwesomeIcons, ControlStyle } from "common.slint";
@@ -11,7 +12,7 @@ export component GalleryMenuButton inherits Rectangle {
     in property <bool> opens-up: false;
     in property <bool> compact-trigger: false;
     in property <bool> vertical-dots: false;
-    in property <color> dot-color: #35445e;
+    in property <color> dot-color: T.dark ? T.text : #35445e;
     in property <bool> compact-menu: false;
     in property <length> menu-width: 200px;
     in property <length> horizontal-padding: 12px;
@@ -24,6 +25,13 @@ export component GalleryMenuButton inherits Rectangle {
     private property <length> menu-padding: root.compact-menu ? 3px : 4px;
     private property <length> divider-spacing: root.compact-menu ? 5px : 7px;
     private property <int> current-index: 0;
+    private property <color> menu-surface: T.dark ? T.side : white;
+    private property <color> menu-text: T.dark ? T.text : #30343b;
+    private property <color> menu-disabled: T.dark ? T.muted : #92979f;
+    private property <color> menu-pressed: T.dark ? #344f70 : ControlStyle.pressed;
+    private property <color> danger-text: T.dark ? #ffaaaa : #c43c43;
+    private property <color> danger-hover: T.dark ? #4b2b33 : #fbe0e0;
+    private property <color> danger-pressed: T.dark ? #61323b : #f6babb;
     callback opened;
     callback selected(int);
 
@@ -92,7 +100,7 @@ export component GalleryMenuButton inherits Rectangle {
             horizontal-alignment: center; vertical-alignment: center;
         }
         if root.compact-trigger: FlatSurface {
-            background: more-touch.pressed || popup.is-open ? ControlStyle.selected : more-touch.has-hover ? ControlStyle.hover : root.vertical-dots ? transparent : white;
+            background: more-touch.pressed || popup.is-open ? (T.dark ? root.menu-pressed : ControlStyle.selected) : more-touch.has-hover ? ControlStyle.hover : root.vertical-dots ? transparent : root.menu-surface;
             border-radius: UiRadius.menu;
             outline-color: trigger-focus.has-focus ? UiSurface.focus : root.vertical-dots ? transparent : UiSurface.edge;
             animate background, outline-color { duration: 120ms; }
@@ -120,7 +128,7 @@ export component GalleryMenuButton inherits Rectangle {
         popup-focus := FocusScope {
             key-pressed(event) => { return root.handle-key(event); }
             FlatSurface {
-                background: white; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
+                background: root.menu-surface; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
                 clip: true;
                 if root.destructive-index > 0: SurfaceSeparator {
                     x: 10px; y: root.menu-padding + root.destructive-index * root.row-height + (root.divider-spacing - 1px) / 2;
@@ -129,15 +137,15 @@ export component GalleryMenuButton inherits Rectangle {
                 for item[index] in root.items: Rectangle {
                     private property <bool> destructive: index == root.destructive-index;
                     private property <bool> has-icon: index < root.item-icons.length && root.item-icons[index] != "";
-                    private property <color> foreground: !item.enabled ? #92979f : self.destructive ? #c43c43 : #30343b;
+                    private property <color> foreground: !item.enabled ? root.menu-disabled : self.destructive ? root.danger-text : root.menu-text;
                     x: root.menu-padding;
                     y: root.menu-padding + index * root.row-height
                         + (root.destructive-index > 0 && index >= root.destructive-index ? root.divider-spacing : 0px);
                     width: parent.width - root.menu-padding * 2; height: root.row-height;
                     border-radius: UiRadius.control;
                     background: item.enabled && index == root.current-index
-                        ? (self.destructive ? (item-touch.pressed ? #f6babb : #fbe0e0)
-                            : item-touch.pressed ? ControlStyle.pressed : ControlStyle.hover) : transparent;
+                        ? (self.destructive ? (item-touch.pressed ? root.danger-pressed : root.danger-hover)
+                            : item-touch.pressed ? root.menu-pressed : ControlStyle.hover) : transparent;
                     accessible-role: button; accessible-label: item.label; accessible-enabled: item.enabled;
                     accessible-action-default => { root.choose(index); }
                     if self.has-icon: Text {
