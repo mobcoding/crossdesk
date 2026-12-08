@@ -1624,15 +1624,16 @@ void GuiApplication::InitializeUi() {
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
 #endif
+  constexpr int kDefaultAppearance = 1;  // Light
 #ifdef _WIN32
-  DWORD appearance = 0, size = sizeof(appearance);
+  DWORD appearance = kDefaultAppearance, size = sizeof(appearance);
   if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\DeskX", L"Appearance", RRF_RT_REG_DWORD,
-                   nullptr, &appearance, &size) != ERROR_SUCCESS || appearance > 2) appearance = 0;
+                   nullptr, &appearance, &size) != ERROR_SUCCESS || appearance > 2) appearance = kDefaultAppearance;
   ui_->main->set_custom_titlebar(true);
 #else
-  int appearance = 0;
+  int appearance = kDefaultAppearance;
   if (!(std::ifstream(std::filesystem::path(cache_path_) / "appearance") >> appearance) ||
-      appearance < 0 || appearance > 2) appearance = 0;
+      appearance < 0 || appearance > 2) appearance = kDefaultAppearance;
 #endif
 #if !defined(__OHOS__)
   for (const auto& window : {ui_->main, ui_->wall}) {

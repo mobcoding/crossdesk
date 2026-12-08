@@ -1,6 +1,6 @@
 import { Palette } from "std-widgets.slint";
 export global DeskTheme {
-    in-out property <int> mode: 0;
+    in-out property <int> mode: 1;
     in-out property <bool> enabled: false;
     out property <bool> dark: enabled && (mode == 2 || (mode == 0 && Palette.color-scheme == ColorScheme.dark));
     out property <color> canvas: dark ? #181c24 : #fcfdfe;
