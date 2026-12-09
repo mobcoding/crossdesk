@@ -178,11 +178,7 @@ VerifiedInstaller DownloadDeskXRelease(const VersionInfo& info,
 #endif
 
 std::optional<VersionInfo> CheckUpdate() {
-#ifdef _WIN32
   httplib::Client cli("https://api.github.com");
-#else
-  httplib::Client cli("https://version.crossdesk.cn");
-#endif
 
   cli.set_connection_timeout(5);
   cli.set_read_timeout(5);
@@ -194,18 +190,13 @@ std::optional<VersionInfo> CheckUpdate() {
   ConfigureLinuxCaCerts(&cli);
 #endif
 
-#ifdef _WIN32
   auto res = cli.Get("/repos/" DESKX_GITHUB_REPO "/releases/latest",
                      {{"User-Agent", "DeskX-UpdateChecker"},
                       {"Accept", "application/vnd.github+json"}});
-#else
-  auto res = cli.Get("/version.json");
-#endif
   if (res) {
     if (res->status == 200) {
       try {
         const auto manifest = nlohmann::json::parse(res->body);
-#ifdef _WIN32
         if (manifest.at("draft").get<bool>() || manifest.at("prerelease").get<bool>())
           return std::nullopt;
         const auto tag = manifest.at("tag_name").get<std::string>();
@@ -215,7 +206,25 @@ std::optional<VersionInfo> CheckUpdate() {
                                       {"releaseName", manifest.value("name", nlohmann::json{})},
                                       {"releaseNotes", manifest.value("body", nlohmann::json{})}});
         if (!info) return std::nullopt;
-        const std::string filename = "deskx-win-x64-" + tag + ".exe";
+        std::string filename;
+#if defined(_WIN32)
+        filename = "deskx-win-x64-" + tag + ".exe";
+#elif defined(__APPLE__)
+#if defined(__arm64__) || defined(__aarch64__)
+        filename = "DeskX-macos-arm64-" + tag + ".pkg";
+#else
+        filename = "DeskX-macos-x64-" + tag + ".pkg";
+#endif
+#elif defined(__linux__) && !defined(__OHOS__)
+        const auto platform = updater::PlatformKey(updater::ExecutablePath(), false);
+        if (platform.empty()) return std::nullopt;
+        const std::string variant = "-virtual-desktop-xfce";
+        const auto suffix = platform.find(variant);
+        filename = "deskx" + (suffix == std::string::npos ? std::string{} : variant) +
+            "-" + platform.substr(0, suffix) + "-" + tag + ".deb";
+#else
+        return std::nullopt;
+#endif
         const std::string url = DESKTOP_RELEASES_URL "/download/" + tag + "/" + filename;
         for (const auto& asset : manifest.at("assets")) {
           if (asset.value("name", "") == filename && asset.value("state", "") == "uploaded" &&
@@ -232,49 +241,6 @@ std::optional<VersionInfo> CheckUpdate() {
         }
         LOG_WARN("DeskX release {} is missing {}", tag, filename);
         return std::nullopt;
-#else
-        auto info = ParseVersionInfo(manifest);
-        if (info) {
-#if defined(__OHOS__)
-          // A Linux package cannot be installed by Harmony's package manager.
-          // Until the manifest has a Harmony artifact, use the release website.
-          info->download_url = "https://crossdesk.cn";
-#elif defined(__linux__)
-          std::string architecture;
-#if defined(__x86_64__)
-          architecture = "amd64";
-#elif defined(__aarch64__)
-          architecture = "arm64";
-#endif
-          std::error_code error;
-          const auto executable = std::filesystem::read_symlink("/proc/self/exe", error);
-          info->download_url = LinuxUpdateDownloadUrl(
-              manifest, *info, architecture,
-              error ? std::filesystem::path{} : executable.parent_path());
-#endif
-#ifndef __OHOS__
-          const auto platform = updater::PlatformKey(updater::ExecutablePath(),
-#if CROSSDESK_PORTABLE
-                                                     true
-#else
-                                                     false
-#endif
-          );
-#if !defined(__linux__)
-          info->download_url = updater::DownloadUrl(manifest.dump(), platform, info->version);
-#endif
-#if !CROSSDESK_PORTABLE
-          if (updater::DownloadUrl(manifest.dump(), platform, info->version) != "https://crossdesk.cn")
-            info->update_envelope = updater::SignedDownload(manifest.dump(), platform);
-#endif
-#endif
-          LOG_INFO("Fetched version.json: latest_version={}, releaseDate={}, patch={}",
-                   info->version, info->release_date, info->patch);
-        } else {
-          LOG_WARN("version.json does not contain a valid version");
-        }
-        return info;
-#endif
       } catch (const std::exception& e) {
         LOG_WARN("Failed to parse update metadata: {}", e.what());
         return std::nullopt;

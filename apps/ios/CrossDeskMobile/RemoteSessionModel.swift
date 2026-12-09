@@ -147,7 +147,7 @@ private enum RecentConnectionStore {
 }
 
 private enum ConnectionCredentialStore {
-    private static let service = "cn.crossdesk.mobile.saved-password"
+    private static let service = "com.mobcoding.deskx.saved-password"
 
     static func password(for account: String) -> String? {
         var attributes = query(for: account)

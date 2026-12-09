@@ -143,7 +143,7 @@ NSString *IdentityCredentialAccount(NSString *host, NSInteger port) {
 NSMutableDictionary *IdentityCredentialQuery(NSString *account) {
   return [@{
     (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: @"cn.crossdesk.mobile.signaling-identity",
+    (__bridge id)kSecAttrService: @"com.mobcoding.deskx.signaling-identity",
     (__bridge id)kSecAttrAccount: account,
     (__bridge id)kSecAttrSynchronizable: @NO,
   } mutableCopy];
@@ -239,7 +239,7 @@ std::unique_ptr<DeviceTrustIdentity> LoadDeviceTrustIdentity() {
   std::lock_guard<std::mutex> lock(mutex);
   NSDictionary *query = @{
     (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: @"cn.crossdesk.mobile.device-trust",
+    (__bridge id)kSecAttrService: @"com.mobcoding.deskx.device-trust",
     (__bridge id)kSecAttrAccount: @"v1",
     (__bridge id)kSecAttrSynchronizable: @NO,
   };

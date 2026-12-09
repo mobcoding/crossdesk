@@ -229,8 +229,8 @@ Android 版本满足要求不代表固件提供画中画，部分低内存模式
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 "$ANDROID_HOME/platform-tools/adb" install -r app/build/outputs/apk/debug/app-debug.apk
 "$ANDROID_HOME/platform-tools/adb" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-"$ANDROID_HOME/platform-tools/adb" shell am instrument -w -r cn.crossdesk.mobile.test/androidx.test.runner.AndroidJUnitRunner
-"$ANDROID_HOME/platform-tools/adb" uninstall cn.crossdesk.mobile.test
+"$ANDROID_HOME/platform-tools/adb" shell am instrument -w -r com.mobcoding.deskx.test/androidx.test.runner.AndroidJUnitRunner
+"$ANDROID_HOME/platform-tools/adb" uninstall com.mobcoding.deskx.test
 python3 test/verify_apk.py app/build/outputs/apk/debug/app-debug.apk
 python3 test/run_native.py
 ```

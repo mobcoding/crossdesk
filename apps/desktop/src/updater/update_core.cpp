@@ -129,8 +129,8 @@ std::string PlatformKey(const fs::path& executable, bool portable) {
   std::ifstream marker(executable.parent_path() / "package-name");
   std::string package;
   if (!std::getline(marker, package)) return {};
-  if (package == "crossdesk-virtual-desktop-xfce") key += "-virtual-desktop-xfce";
-  else if (package != "crossdesk") return {};
+  if (package == "deskx-virtual-desktop-xfce") key += "-virtual-desktop-xfce";
+  else if (package != "deskx") return {};
   return key;
 #else
   (void)executable; (void)portable;

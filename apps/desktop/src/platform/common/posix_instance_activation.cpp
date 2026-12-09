@@ -31,7 +31,7 @@ std::string Environment(const char* name) {
 
 std::string ActivationDirectory() {
   // Match the single-instance guard's user scope, independent of TMPDIR/HOME.
-  return "/tmp/crossdesk-activation-" + std::to_string(geteuid());
+  return "/tmp/deskx-activation-" + std::to_string(geteuid());
 }
 
 bool PrivateDirectory(bool create, std::string& error) {

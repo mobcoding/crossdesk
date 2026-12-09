@@ -32,9 +32,9 @@
 
 ```bash
 # 录屏权限异常
-tccutil reset ScreenCapture cn.crossdesk.app
+tccutil reset ScreenCapture com.mobcoding.deskx
 # 辅助功能权限异常
-tccutil reset Accessibility cn.crossdesk.app
+tccutil reset Accessibility com.mobcoding.deskx
 ```
 
 执行后重新启动 CrossDesk，按提示在系统设置中授权。仍有旧路径或旧版本条目时，可在对应权限列表中移除旧条目后重新添加当前应用。
@@ -134,9 +134,9 @@ If the issue persists, quit CrossDesk and run only the command for the affected 
 
 ```bash
 # Screen Recording permission issue
-tccutil reset ScreenCapture cn.crossdesk.app
+tccutil reset ScreenCapture com.mobcoding.deskx
 # Accessibility permission issue
-tccutil reset Accessibility cn.crossdesk.app
+tccutil reset Accessibility com.mobcoding.deskx
 ```
 
 Reopen CrossDesk and grant the requested permission in System Settings. If entries for older paths or builds remain, remove the old entry from the affected permission list and add the current app again.

@@ -1586,7 +1586,7 @@ void GuiApplication::InitializeUi() {
   }
   // Match crossdesk.desktop even when the Debian launcher runs crossdesk-bin.
   // Set this before creating any windows so X11 and Wayland share the same id.
-  slint::set_xdg_app_id("crossdesk");
+  slint::set_xdg_app_id("deskx");
 #endif
   ui_ = std::make_unique<SlintUi>();
   for (const auto& window : {ui_->main, ui_->wall})
@@ -1623,6 +1623,9 @@ void GuiApplication::InitializeUi() {
   ui_->main->set_wayland_titlebar(use_xwayland_gui_);
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
+#endif
+#ifdef __APPLE__
+  ui_->main->set_mac_unified_titlebar(true);
 #endif
   constexpr int kDefaultAppearance = 1;  // Light
 #ifdef _WIN32
@@ -1828,15 +1831,15 @@ void GuiApplication::InitializeSystemTray() {
 #elif defined(__APPLE__)
   ui_->tray = std::make_unique<MacTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), DESKTOP_PRODUCT_NAME, localization_language_index_);
+      std::move(exit_app), DESKTOP_DISPLAY_NAME, localization_language_index_);
 #elif defined(__OHOS__)
   ui_->tray = std::make_unique<HarmonyTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), DESKTOP_PRODUCT_NAME, localization_language_index_);
+      std::move(exit_app), DESKTOP_DISPLAY_NAME, localization_language_index_);
 #elif (defined(__linux__) && !defined(__OHOS__))
   ui_->tray = std::make_unique<LinuxTray>(
       std::move(show_window), std::move(hide_window),
-      std::move(open_settings), std::move(exit_app), DESKTOP_PRODUCT_NAME,
+      std::move(open_settings), std::move(exit_app), DESKTOP_DISPLAY_NAME,
       localization_language_index_);
 #endif
 #endif
@@ -4406,7 +4409,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
     view.endpoint = FormatPeerId(view.session->remote_id_.c_str());
   }
 #if defined(__linux__) && !defined(__OHOS__)
-  stream->window().set_xdg_app_id("crossdesk-remote-control");
+  stream->window().set_xdg_app_id("deskx-remote-control");
   stream->set_custom_titlebar(use_xwayland_gui_);
 #endif
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));

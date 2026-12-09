@@ -35,8 +35,8 @@ bool ConfigureLaunchAgent(const std::string& app_name,
       NSDictionary* existing = [NSDictionary dictionaryWithContentsOfURL:url error:nullptr];
       if (!existing) return false;
       arguments = existing[@"ProgramArguments"];
-      if (![existing[@"Label"] isEqual:label] || ![arguments isKindOfClass:NSArray.class] ||
-          ![arguments.firstObject isEqual:executable]) return !create;
+      if (![existing[@"Label"] isEqual:label] || ![arguments isKindOfClass:NSArray.class]) return !create;
+      if (![arguments.firstObject isEqual:executable]) return !create;
       if ([arguments containsObject:@"--autostart"] || (!create && arguments.count != 1)) return true;
       [agent addEntriesFromDictionary:existing];
     } else {
@@ -47,7 +47,8 @@ bool ConfigureLaunchAgent(const std::string& app_name,
       agent[@"Label"] = label;
       agent[@"RunAtLoad"] = @YES;
     }
-    agent[@"ProgramArguments"] = [arguments arrayByAddingObject:@"--autostart"];
+    agent[@"ProgramArguments"] = [arguments containsObject:@"--autostart"] ? arguments :
+        [arguments arrayByAddingObject:@"--autostart"];
     NSData* plist = [NSPropertyListSerialization
         dataWithPropertyList:agent format:NSPropertyListXMLFormat_v1_0
                      options:0 error:nullptr];

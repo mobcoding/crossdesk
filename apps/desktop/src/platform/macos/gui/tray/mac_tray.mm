@@ -28,9 +28,6 @@ constexpr unsigned char kDockIcon[] = {
 #include "crossdesk.icns.h"
 };
 
-constexpr unsigned char kStatusItemSvg[] = {
-#include "status_item.svg.h"
-};
 }  // namespace
 
 struct MacTrayImpl {
@@ -143,7 +140,7 @@ struct MacTrayImpl {
       return;
     }
 
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"CrossDesk"];
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"DeskX"];
     [menu setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
 
     NSString *show_main_window_title =
@@ -254,15 +251,13 @@ struct MacTrayImpl {
 
     [button setToolTip:NSStringFromUtf8(tooltip)];
 
-    NSData *image_data = [NSData dataWithBytes:kStatusItemSvg
-                                        length:sizeof(kStatusItemSvg)];
-    NSImage *status_icon = [[NSImage alloc] initWithData:image_data];
+    NSImage *status_icon = [dock_icon copy];
     if (status_icon) {
-      [status_icon setTemplate:YES];
+      [status_icon setSize:NSMakeSize(18, 18)];
       [button setImage:status_icon];
       [button setImagePosition:NSImageOnly];
     } else {
-      [button setTitle:@"CD"];
+      [button setTitle:@"DX"];
     }
 
     [button setTarget:target];

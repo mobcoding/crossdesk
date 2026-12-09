@@ -36,11 +36,7 @@
 
 namespace crossdesk::lan {
 namespace {
-#ifdef _WIN32
 constexpr unsigned kDefaultListenPort = 52889;  // Reserve 52888 for CrossDesk.
-#else
-constexpr unsigned kDefaultListenPort = 52888;
-#endif
 
 void Require(bool ok, const char* error) {
   if (!ok) throw std::runtime_error(error);

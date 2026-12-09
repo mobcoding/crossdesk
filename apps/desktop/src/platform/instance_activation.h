@@ -7,9 +7,9 @@
 #ifndef _INSTANCE_ACTIVATION_H_
 #define _INSTANCE_ACTIVATION_H_
 
-#ifdef _WIN32
 #include "platform/desktop_product.h"
 
+#ifdef _WIN32
 #include <windows.h>
 #else
 #include <cstdint>

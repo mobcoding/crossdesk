@@ -446,7 +446,7 @@ export component MainWindow inherits Window {
         focus-sink.focus();
     }
     title: root.window-title;
-    out property <string> window-title: (root.deskx ? "DeskX" : "CrossDesk") + (root.gallery-mode ? " " + GalleryStrings.texts[54] : "");
+    out property <string> window-title: "DeskX" + (root.gallery-mode ? " " + GalleryStrings.texts[54] : "");
     icon: root.deskx ? @image-url("../../../resources/windows/deskx.png") : @image-url("../../../resources/linux/crossdesk_256x256.png");
     out property <length> start-window-width: root.workspace ? 920px : root.minimum-window-width;
     preferred-width: root.start-window-width;
@@ -555,6 +555,11 @@ export component MainWindow inherits Window {
     }
 
     public function reset-gallery-transient() { gallery.reset-transient(); root.menu-open = false; root.gallery-network-open = false; }
+    in property <bool> mac-unified-titlebar: false;
+    private property <string> mac-page-title: root.page == DeskPage.devices ? (root.chinese-ui ? "设备概览" : "Overview")
+        : root.page == DeskPage.quick ? (root.chinese-ui ? "快速连接" : "Quick connect")
+        : root.page == DeskPage.trust ? (root.chinese-ui ? "可信设备" : "Trusted devices")
+        : root.page == DeskPage.gallery ? GalleryStrings.texts[54] : (root.chinese-ui ? "设置" : "Settings");
     in property <bool> custom-titlebar: false;
     in property <bool> wayland-titlebar: false;
     in property <bool> window-active: true;
@@ -1340,7 +1345,16 @@ export component MainWindow inherits Window {
         background: self.home ? DeskTheme.side : root.deskx ? DeskTheme.canvas : #f9f9f9;
         z: 100;
 
-        Image {
+        if root.mac-unified-titlebar: Rectangle {
+            x: root.sidebar-width; width: parent.width - self.x; height: parent.height;
+            background: DeskTheme.canvas;
+            Text {
+                x: min(36px, root.width * 0.04); width: parent.width - self.x - 98px;
+                height: parent.height; vertical-alignment: center; overflow: elide;
+                text: root.mac-page-title; font-size: 16px; font-weight: 600; color: DeskTheme.text;
+            }
+        }
+        if !root.mac-unified-titlebar: Image {
             x: parent.home ? 18px : 8px;
             y: (parent.height - self.height) / 2;
             width: parent.home ? 25px : 16px;
@@ -1348,7 +1362,7 @@ export component MainWindow inherits Window {
             source: root.deskx ? @image-url("../../../resources/windows/deskx.png") : @image-url("../../../resources/linux/crossdesk_16x16.png");
             image-fit: contain;
         }
-        Text {
+        if !root.mac-unified-titlebar: Text {
             x: parent.home ? 52px : 30px;
             width: parent.width - 122px;
             height: parent.height;
@@ -1358,7 +1372,7 @@ export component MainWindow inherits Window {
             vertical-alignment: center;
             overflow: elide;
         }
-        if root.custom-titlebar: title-drag := TouchArea {
+        if root.custom-titlebar || root.mac-unified-titlebar: title-drag := TouchArea {
             x: 0px;
             width: parent.width - (root.title-update-menu ? (root.update-available ? 156px : 120px) : root.deskx ? 76px : 92px);
             property <int> phase: self.pressed ? 1 : 0;
@@ -1427,6 +1441,8 @@ export component MainWindow inherits Window {
             close-touch := TouchArea { clicked => { root.close-main-window(); } }
         }
         SurfaceSeparator {
+            x: root.mac-unified-titlebar ? root.sidebar-width : 0px;
+            width: parent.width - self.x;
             y: parent.height - 1px;
             height: 1px;
             outline-color: UiSurface.separator;
@@ -3848,7 +3864,7 @@ export component MainWindow inherits Window {
                                 image-fit: contain;
                             }
                             Text {
-                                text: "CrossDesk"; font-size: 16px; font-weight: 600;
+                                text: "DeskX"; font-size: 16px; font-weight: 600;
                                 color: WorkbenchStyle.text; vertical-alignment: center;
                             }
                             Text {

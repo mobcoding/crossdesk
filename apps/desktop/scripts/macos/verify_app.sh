@@ -9,9 +9,18 @@ fi
 APP_BUNDLE="$1"
 EXPECTED_ARCH="$2"
 EXPECTED_SDK_VERSION="${3:-}"
-APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/CrossDesk"
+APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/DeskX"
 FRAMEWORKS_DIR="$APP_BUNDLE/Contents/Frameworks"
 INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
+
+for key in CFBundleDisplayName CFBundleName CFBundleExecutable; do
+    [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$INFO_PLIST")" == DeskX ]] || {
+        echo "Unexpected $key in $INFO_PLIST" >&2
+        exit 1
+    }
+done
+icon="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$INFO_PLIST")"
+[[ -s "$APP_BUNDLE/Contents/Resources/$icon" ]] || { echo "Missing app icon: $icon" >&2; exit 1; }
 
 if [[ ! -x "$APP_EXECUTABLE" ]]; then
     echo "Missing app executable: $APP_EXECUTABLE" >&2

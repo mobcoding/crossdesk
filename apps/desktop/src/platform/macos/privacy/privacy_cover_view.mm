@@ -8,8 +8,7 @@
 
 namespace {
 NSImage* LoadPrivacyLogo() {
-  // The macOS installer currently packages the icon as "crossedesk.icns".
-  for (NSString* name in @[@"crossdesk", @"crossedesk"]) {
+  for (NSString* name in @[@"deskx", @"crossdesk", @"crossedesk"]) {
     NSString* path = [NSBundle.mainBundle pathForResource:name ofType:@"icns"];
     if (path) {
       NSImage* image = [[NSImage alloc] initWithContentsOfFile:path];

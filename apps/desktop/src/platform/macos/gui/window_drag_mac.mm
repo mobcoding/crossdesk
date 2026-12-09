@@ -396,10 +396,16 @@ bool ConfigureMainWindowChrome(void *opaque_slint_view, bool gallery) {
     window.excludedFromWindowsMenu = NO;
     if (gallery) gallery_window = window;
     if (gallery && gallery_fullscreen) return true;
-    if (gallery)
-      window.styleMask |= NSWindowStyleMaskResizable;
-    else
-      window.styleMask &= ~NSWindowStyleMaskResizable;
+    if (!gallery) {
+      window.styleMask |= NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
+      window.titleVisibility = NSWindowTitleHidden;
+      window.titlebarAppearsTransparent = YES;
+      window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+      window.collectionBehavior = (window.collectionBehavior & ~NSWindowCollectionBehaviorFullScreenNone) |
+                                  NSWindowCollectionBehaviorFullScreenPrimary;
+      return true;
+    }
+    window.styleMask |= NSWindowStyleMaskResizable;
     window.collectionBehavior =
         (window.collectionBehavior & ~(NSWindowCollectionBehaviorFullScreenPrimary |
                                        NSWindowCollectionBehaviorFullScreenAuxiliary |

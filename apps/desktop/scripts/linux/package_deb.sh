@@ -14,9 +14,9 @@ XMAKE_ARCH="$2"
 INPUT_VERSION="$3"
 EXTRA_RECOMMENDATION="${4:-}"
 
-PKG_NAME="crossdesk"
-VIRTUAL_PACKAGE_NAME="crossdesk-virtual-desktop-xfce"
-APP_NAME="CrossDesk"
+PKG_NAME="deskx"
+VIRTUAL_PACKAGE_NAME="deskx-virtual-desktop-xfce"
+APP_NAME="DeskX"
 MAINTAINER="Junkun Di <junkun.di@hotmail.com>"
 DESCRIPTION="A simple cross-platform remote desktop client."
 ALSA_RUNTIME_DEP="libasound2 | libasound2t64"
@@ -80,7 +80,7 @@ DESKTOP_DIR="$DEB_DIR/usr/share/applications"
 
 install -d "$DEBIAN_DIR" "$BIN_DIR" "$PRIVATE_DIR" "$DESKTOP_DIR"
 install -m 0755 "$SCRIPT_DIR/autostart_postinst.sh" "$DEBIAN_DIR/postinst"
-install -m 0755 "$BUILD_BINARY" "$PRIVATE_DIR/crossdesk-bin"
+install -m 0755 "$BUILD_BINARY" "$PRIVATE_DIR/deskx-bin"
 install -m 0755 "$(dirname "$BUILD_BINARY")/crossdesk_updater" "$PRIVATE_DIR/crossdesk_updater"
 
 # PipeWire is deliberately optional. The Wayland capturer resolves PipeWire
@@ -123,7 +123,7 @@ fi
 # Check the staged files with only their private runtime directory available.
 # ldd -r can exit successfully even when it reports unresolved symbols, so its
 # diagnostics must also be checked. This does not start the GUI or updater.
-for executable in crossdesk-bin crossdesk_updater; do
+for executable in deskx-bin crossdesk_updater; do
     dependency_report="$WORK_DIR/$executable.ldd"
     if ! env -u LD_PRELOAD -u LD_AUDIT LD_LIBRARY_PATH="$PRIVATE_DIR" \
         ldd -r "$PRIVATE_DIR/$executable" > "$dependency_report" 2>&1 || \
@@ -134,22 +134,22 @@ for executable in crossdesk-bin crossdesk_updater; do
     fi
 done
 if [[ -n "$SLINT_NEEDED" ]]; then
-    if ! grep -Fq "$SLINT_NEEDED => $PRIVATE_DIR/$SLINT_NEEDED (" "$WORK_DIR/crossdesk-bin.ldd"; then
+    if ! grep -Fq "$SLINT_NEEDED => $PRIVATE_DIR/$SLINT_NEEDED (" "$WORK_DIR/deskx-bin.ldd"; then
         echo "Packaged executable does not load its private Slint runtime" >&2
-        cat "$WORK_DIR/crossdesk-bin.ldd" >&2
+        cat "$WORK_DIR/deskx-bin.ldd" >&2
         exit 1
     fi
 fi
 
 cat > "$BIN_DIR/$PKG_NAME" <<'EOF'
 #!/bin/sh
-private_lib_dir="/usr/lib/crossdesk"
+private_lib_dir="/usr/lib/deskx"
 if [ -n "${LD_LIBRARY_PATH:-}" ]; then
     export LD_LIBRARY_PATH="$private_lib_dir:$LD_LIBRARY_PATH"
 else
     export LD_LIBRARY_PATH="$private_lib_dir"
 fi
-exec /usr/lib/crossdesk/crossdesk-bin "$@"
+exec /usr/lib/deskx/deskx-bin "$@"
 EOF
 chmod 0755 "$BIN_DIR/$PKG_NAME"
 ln -s "$PKG_NAME" "$BIN_DIR/$APP_NAME"
@@ -186,7 +186,7 @@ cat > "$DESKTOP_DIR/$PKG_NAME-remote-control.desktop" <<EOF
 [Desktop Entry]
 Version=1.0
 Name=$APP_NAME Remote Control
-Comment=Active CrossDesk remote control sessions
+Comment=Active DeskX remote control sessions
 Exec=/usr/bin/$PKG_NAME
 Icon=$PKG_NAME
 StartupWMClass=$PKG_NAME-remote-control
